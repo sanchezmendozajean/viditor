@@ -58,7 +58,7 @@ Modelo de **solapamiento** (exactamente como lo concibió el autor): una transic
 
 ## Transformaciones de clip (Inspector › Movimiento)
 
-Se aplican al clip completo (sin keyframes en v1). Orden de aplicación: **crop → ajuste (fit) → escala → volteo → rotación (sobre el anclaje) → traslación → opacidad**.
+Se aplican al clip completo (sin keyframes en v1). Orden de aplicación: **crop → ajuste (fit) → escala → volteo → rotación (sobre el anclaje) → traslación → opacidad**. El ajuste se calcula sobre el fuente completo, así que recortar no reescala la imagen, y al recortar la parte visible no se mueve: el borde recortado avanza hacia dentro (se compensa la posición, que es el centro del cuadro).
 
 | Propiedad | Control | Rango |
 |-----------|---------|-------|

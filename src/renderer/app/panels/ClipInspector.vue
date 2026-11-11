@@ -4,7 +4,7 @@ import type { Clip, Project } from '@shared/project-schema'
 import * as ops from '@shared/timeline-ops'
 import { transitionsOfClip } from '@shared/transition-model'
 import { KEY_PROPS, clearKeys, resolveClip, sourceTimeAt, keyAt } from '@shared/keyframes'
-import { clipGeometry, gainToDb, keepAnchorOnResize, type Geometry } from '@shared/render-model'
+import { clipGeometry, gainToDb, keepAnchorOnResize, setCropKeepingContent, type Geometry } from '@shared/render-model'
 import { clipDuration, clipEnd } from '@shared/timeline-ops'
 import { useProjectStore } from '@/stores/project'
 import { useTimelineStore } from '@/stores/timeline'
@@ -113,6 +113,12 @@ function setScale(pct: number): void {
       c.transform.scaleX = c.transform.scaleY = Math.max(0.001, pct / 100)
     })
   )
+}
+/** Recorte que no mueve la parte visible (el borde avanza hacia dentro). */
+function setCrop(key: 'left' | 'top' | 'right' | 'bottom', v: number): void {
+  const g = geo.value
+  if (!g) return
+  live((c) => setCropKeepingContent(c.transform, g, key, v))
 }
 function setAnchor(ax: number, ay: number): void {
   // Mover el anclaje no debe mover la imagen: se recalcula la posición (mismo centro, otro pivote).
@@ -238,7 +244,7 @@ const cropKeys = [
         <div class="crop">
           <div v-for="[k, l] in cropKeys" :key="k" class="crop-item">
             <span class="dim">{{ l }}</span>
-            <ScrubNumber :model-value="t.crop[k]" :min="0" :decimals="0" @start="start" @update:model-value="live((c) => (c.transform.crop[k] = $event))" @end="end('Cambiar recorte')" />
+            <ScrubNumber :model-value="t.crop[k]" :min="0" :decimals="0" @start="start" @update:model-value="setCrop(k, $event)" @end="end('Cambiar recorte')" />
           </div>
         </div>
       </div>

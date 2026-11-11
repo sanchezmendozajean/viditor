@@ -93,16 +93,17 @@ export function clipGeometry(s: ProjectSettings, clip: Clip, m: MediaItem | unde
   const ch = Math.max(1, sh - crop.top - crop.bottom)
   let fx = 1
   let fy = 1
+  // El ajuste se calcula sobre el fuente completo, no sobre el recortado: recortar no reescala la imagen
   switch (t.fit) {
     case 'fit':
-      fx = fy = Math.min(s.width / cw, s.height / ch)
+      fx = fy = Math.min(s.width / sw, s.height / sh)
       break
     case 'fill':
-      fx = fy = Math.max(s.width / cw, s.height / ch)
+      fx = fy = Math.max(s.width / sw, s.height / sh)
       break
     case 'stretch':
-      fx = s.width / cw
-      fy = s.height / ch
+      fx = s.width / sw
+      fy = s.height / sh
       break
     case 'none':
       break
@@ -118,6 +119,36 @@ export function clipGeometry(s: ProjectSettings, clip: Clip, m: MediaItem | unde
 export function keepAnchorOnResize(t: Clip['transform'], from: { bw: number; bh: number }, to: { bw: number; bh: number }): void {
   t.x += (t.anchorX - 0.5) * (from.bw - to.bw)
   t.y += (t.anchorY - 0.5) * (from.bh - to.bh)
+}
+
+/**
+ * Cambia un borde de recorte dejando la parte visible exactamente donde estaba en pantalla: el borde recortado avanza
+ * hacia dentro y el resto no se mueve (ni se centra), con cualquier anclaje y rotación. Como la posición guardada es el
+ * centro del cuadro, hay que compensarla por la parte recortada (el volteo intercambia qué lado se ve a cada lado).
+ */
+export function setCropKeepingContent(t: Clip['transform'], g: Geometry, key: 'left' | 'top' | 'right' | 'bottom', value: number): void {
+  const old = { ...t.crop }
+  t.crop[key] = Math.max(0, value)
+  const dx = t.crop.left - old.left
+  const dxr = t.crop.right - old.right
+  const dy = t.crop.top - old.top
+  const dyb = t.crop.bottom - old.bottom
+  // Lado izquierdo/superior tal como se VE (con volteo es el opuesto del fuente)
+  const dL = t.flipH ? dxr : dx
+  const dR = t.flipH ? dx : dxr
+  const dT = t.flipV ? dyb : dy
+  const dB = t.flipV ? dy : dyb
+  const kx = g.fx * t.scaleX
+  const ky = g.fy * t.scaleY
+  const dcw = -(dL + dR)
+  const dch = -(dT + dB)
+  const th = (t.rotation * Math.PI) / 180
+  const cos = Math.cos(th)
+  const sin = Math.sin(th)
+  const hx = kx * (dL + t.anchorX * dcw)
+  const hy = ky * (dT + t.anchorY * dch)
+  t.x += -(t.anchorX - 0.5) * kx * dcw + hx * cos - hy * sin
+  t.y += -(t.anchorY - 0.5) * ky * dch + hx * sin + hy * cos
 }
 
 /** Posición de la esquina/centro (u,v) del cuadro del clip en píxeles del proyecto. */
