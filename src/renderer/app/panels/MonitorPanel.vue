@@ -196,6 +196,7 @@ function onStageDown(e: PointerEvent): void {
 
 /** Registra el gesto: mutaciones en vivo + un solo comando al soltar. */
 function gesture(e: PointerEvent, label: string, onMove: (p: [number, number], ev: PointerEvent) => void): void {
+  if (e.button !== 0) return // el botón central (paneo) y el derecho no inician gestos sobre el clip
   e.preventDefault()
   e.stopPropagation()
   const before = tl.snapshot()
@@ -434,6 +435,45 @@ const ZOOM_STEP = 10
 const viewZoom = ref(100)
 watch(viewZoom, () => layoutTick.value++, { flush: 'post' })
 
+// Paneo con el botón central: desplazamiento de la vista previa en píxeles de pantalla (útil con el zoom alto)
+const pan = ref({ x: 0, y: 0 })
+const panning = ref(false)
+const PAN_MARGIN = 60 // píxeles del cuadro que siempre quedan a la vista
+function resetView(): void {
+  viewZoom.value = 100
+  pan.value = { x: 0, y: 0 }
+}
+function startPan(e: PointerEvent): void {
+  if (e.button !== 1) return
+  e.preventDefault()
+  const stageEl = e.currentTarget as HTMLElement
+  const frameEl = stageEl.querySelector('.frame') as HTMLElement | null
+  if (!frameEl) return
+  stageEl.setPointerCapture(e.pointerId)
+  const x0 = e.clientX
+  const y0 = e.clientY
+  const p0 = { ...pan.value }
+  const limX = (stageEl.clientWidth + frameEl.offsetWidth) / 2 - PAN_MARGIN
+  const limY = (stageEl.clientHeight + frameEl.offsetHeight) / 2 - PAN_MARGIN
+  panning.value = true
+  const move = (ev: PointerEvent): void => {
+    pan.value = {
+      x: Math.min(limX, Math.max(-limX, p0.x + ev.clientX - x0)),
+      y: Math.min(limY, Math.max(-limY, p0.y + ev.clientY - y0))
+    }
+  }
+  const up = (ev: PointerEvent): void => {
+    stageEl.releasePointerCapture(ev.pointerId)
+    stageEl.removeEventListener('pointermove', move)
+    stageEl.removeEventListener('pointerup', up)
+    stageEl.removeEventListener('pointercancel', up)
+    panning.value = false
+  }
+  stageEl.addEventListener('pointermove', move)
+  stageEl.addEventListener('pointerup', up)
+  stageEl.addEventListener('pointercancel', up)
+}
+
 /** Cambio puntual de transformación como un solo comando de historial. */
 function quickEdit(label: string, fn: Parameters<typeof tl.liveSelected>[0]): void {
   const before = tl.snapshot()
@@ -463,6 +503,7 @@ function onWheel(e: WheelEvent): void {
   if (!e.deltaY) return
   const next = Math.round(viewZoom.value / ZOOM_STEP) * ZOOM_STEP + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)
   viewZoom.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next))
+  if (viewZoom.value <= 100) pan.value = { x: 0, y: 0 } // sin zoom no hay nada que desplazar
 }
 
 const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu * hv > 0 ? 'nwse-resize' : 'nesw-resize') : hu !== 0 ? 'ew-resize' : 'ns-resize')
@@ -471,8 +512,8 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 <template>
   <Panel title="Monitor del programa" help="monitor">
     <div class="monitor" tabindex="0" data-testid="monitor" @pointerdown.capture="($event.currentTarget as HTMLElement).focus({ preventScroll: true })" @keydown="onMonitorKey" @wheel.prevent="onWheel">
-      <div class="stage">
-        <div class="frame" :style="{ '--ratio': ratio, '--zoom': viewZoom / 100 }" data-testid="monitor-frame">
+      <div class="stage" :class="{ panning }" data-testid="monitor-stage" @pointerdown="startPan" @mousedown.middle.prevent @auxclick.prevent>
+        <div class="frame" :style="{ '--ratio': ratio, '--zoom': viewZoom / 100, transform: `translate(${pan.x}px, ${pan.y}px)` }" data-testid="monitor-frame">
           <canvas ref="canvas" class="gl" data-testid="monitor-canvas" />
           <svg ref="stage" class="overlay" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" @pointerdown.capture="onStageDown" @pointermove="onStageMove" @pointerleave="hideHover">
             <polygon v-if="hoverPoly" :points="hoverPoly" class="hover-box" data-testid="hover-box" />
@@ -522,7 +563,7 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
           <button class="icon-btn" :class="{ on: pb.loop }" title="Bucle" data-testid="loop" @click="pb.loop = !pb.loop"><Icon name="repeat" :size="14" /></button>
         </div>
         <div class="right">
-          <button class="zoom mono" :title="'Zoom de la vista previa (rueda del mouse). Clic: 100 %'" data-testid="view-zoom" @click="viewZoom = 100"><Icon name="search" :size="12" /> {{ viewZoom }} %</button>
+          <button class="zoom mono" :title="'Zoom de la vista previa (rueda del mouse). Botón central: mover la vista. Clic: 100 %'" data-testid="view-zoom" @click="resetView"><Icon name="search" :size="12" /> {{ viewZoom }} %</button>
           <button class="icon-btn" :class="{ on: prefs.smartGuides }" title="Guías inteligentes: imantar al mover y redimensionar a los bordes y al centro (Alt las desactiva mientras arrastras)" data-testid="smart-guides" @click="prefs.update({ smartGuides: !prefs.smartGuides })"><Icon name="ruler" :size="14" /></button>
           <select :value="pb.quality" title="Calidad de la vista previa" data-testid="quality" @change="engine.setQuality(($event.target as HTMLSelectElement).value as Quality)">
             <option v-for="q in qualities" :key="q.v" :value="q.v">{{ q.label }}</option>
@@ -538,6 +579,7 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 
 <style scoped>
 .monitor { outline: none; height: 100%; background: var(--monitor-bg); display: flex; flex-direction: column; }
+.stage.panning, .stage.panning * { cursor: grabbing !important; }
 .stage { flex: 1; min-height: 0; overflow: hidden; container-type: size; display: grid; place-items: center; }
 .frame { position: relative; width: calc(min(94cqw, calc(94cqh * var(--ratio))) * var(--zoom, 1)); aspect-ratio: var(--ratio); outline: 1px solid var(--border-subtle); background: #000; }
 .gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
