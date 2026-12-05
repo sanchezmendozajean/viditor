@@ -89,6 +89,18 @@ export interface BackgroundTask {
 }
 
 /** Contrato del puente `window.viditor` expuesto por el preload. */
+/** Datos para abrir un medio en la ventana de previsualización independiente. */
+export interface PreviewWindowRequest {
+  mediaId: string
+  name: string
+  kind: 'video' | 'audio' | 'image'
+  /** Hay un proxy al que recurrir si el original no se puede reproducir */
+  proxy: boolean
+  /** Segundo desde el que seguir reproduciendo */
+  time: number
+}
+export type InsertWhere = 'playhead' | 'selection' | 'end'
+
 export interface ViditorApi {
   platform: string
   window: {
@@ -100,6 +112,14 @@ export interface ViditorApi {
     /** Cierra la ventana sin volver a preguntar. */
     forceClose(): void
     onMaximizedChange(cb: (maximized: boolean) => void): () => void
+  }
+  preview: {
+    /** Abre (o enfoca) la ventana de previsualización de un medio, que se puede arrastrar fuera de la ventana principal. */
+    open(req: PreviewWindowRequest): void
+    /** Desde la ventana de previsualización: pide a la ventana principal insertar el medio en la línea de tiempo. */
+    insert(mediaId: string, where: InsertWhere): void
+    /** En la ventana principal: se pidió insertar un medio desde una ventana de previsualización. */
+    onInsertRequest(cb: (e: { mediaId: string; where: InsertWhere }) => void): () => void
   }
   dialogs: {
     chooseDirectory(defaultPath?: string): Promise<string | null>
@@ -208,6 +228,9 @@ export const IPC = {
   windowCloseRequested: 'window:close-requested',
   /** renderer → main: cerrar la ventana de verdad (ya se resolvió el guardado) */
   windowForceClose: 'window:force-close',
+  previewOpen: 'preview:open',
+  previewInsert: 'preview:insert',
+  previewInsertRequest: 'preview:insert-request',
   dialogDirectory: 'dialog:directory',
   dialogProjectFile: 'dialog:project-file',
   dialogMediaFiles: 'dialog:media-files',

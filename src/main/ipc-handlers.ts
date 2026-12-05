@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { ZodError } from 'zod'
-import { IPC, type BackgroundTask, type ImportRequest, type IpcResult, type NewProjectRequest, type Waveform } from '@shared/ipc'
+import { IPC, type BackgroundTask, type ImportRequest, type PreviewWindowRequest, type IpcResult, type NewProjectRequest, type Waveform } from '@shared/ipc'
 import { projectSchema, settingsSchema, type Project } from '@shared/project-schema'
 import { ProjectFormatError } from '@shared/migrations'
 import { ProjectService } from './services/project-service'
@@ -16,7 +16,7 @@ import { planRelink } from './services/relink'
 import type { PrefsService } from './services/prefs-service'
 import { computeWaveform, JobQueue, makeThumbnail } from './services/media-service'
 import { openExternalFromUserClick } from './security'
-import { allowClose, openHelpWindow } from './windows'
+import { allowClose, openHelpWindow, openPreviewWindow, previewOwner } from './windows'
 import type { ExportService } from './services/export-service'
 import { exportOptionsSchema } from '@shared/export-schema'
 
@@ -51,6 +51,17 @@ export function registerIpc(projects: ProjectService, registry: TransitionRegist
     if (w) w.isMaximized() ? w.unmaximize() : w.maximize()
   })
   ipcMain.on(IPC.windowClose, (e) => windowOf(e)?.close())
+  ipcMain.on(IPC.previewOpen, (e, req: PreviewWindowRequest) => {
+    const owner = windowOf(e)
+    if (owner && req && typeof req === 'object') openPreviewWindow(owner, req)
+  })
+  ipcMain.on(IPC.previewInsert, (e, mediaId: unknown, where: unknown) => {
+    const owner = previewOwner(e.sender)
+    if (!owner || owner.isDestroyed() || typeof mediaId !== 'string') return
+    if (where !== 'playhead' && where !== 'selection' && where !== 'end') return
+    owner.webContents.send(IPC.previewInsertRequest, { mediaId, where })
+    owner.focus()
+  })
   ipcMain.on(IPC.windowForceClose, (e) => {
     const w = windowOf(e)
     if (!w) return

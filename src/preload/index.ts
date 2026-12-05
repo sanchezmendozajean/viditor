@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { ExportProgress } from '../shared/export-model'
-import { IPC, type BackgroundTask, type ImportEvent, type TransitionFile, type ViditorApi } from '../shared/ipc'
+import { IPC, type BackgroundTask, type ImportEvent, type InsertWhere, type TransitionFile, type ViditorApi } from '../shared/ipc'
 
 function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
   const listener = (_e: Electron.IpcRendererEvent, value: T): void => cb(value)
@@ -17,6 +17,11 @@ const api: ViditorApi = {
     onCloseRequested: (cb) => subscribe<undefined>(IPC.windowCloseRequested, () => cb()),
     forceClose: () => ipcRenderer.send(IPC.windowForceClose),
     onMaximizedChange: (cb) => subscribe<boolean>(IPC.windowMaximizedChanged, cb)
+  },
+  preview: {
+    open: (req) => ipcRenderer.send(IPC.previewOpen, req),
+    insert: (mediaId, where) => ipcRenderer.send(IPC.previewInsert, mediaId, where),
+    onInsertRequest: (cb) => subscribe<{ mediaId: string; where: InsertWhere }>(IPC.previewInsertRequest, cb)
   },
   dialogs: {
     chooseDirectory: (defaultPath) => ipcRenderer.invoke(IPC.dialogDirectory, defaultPath),

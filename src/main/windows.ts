@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
-import { IPC } from '@shared/ipc'
+import { IPC, type PreviewWindowRequest } from '@shared/ipc'
 import { HELP_TOPICS, type HelpTopic } from '@shared/help-topics'
 import { hardenWindow } from './security'
 
@@ -60,6 +60,63 @@ export function createMainWindow(): BrowserWindow {
   if (devUrl) void win.loadURL(devUrl)
   else void win.loadURL('viditor-app://app/index.html')
   return win
+}
+
+const previewWindows = new Map<string, BrowserWindow>()
+const previewOwners = new WeakMap<Electron.WebContents, BrowserWindow>()
+
+/** Ventana principal de la que depende una ventana de previsualización (a ella se envían las inserciones). */
+export function previewOwner(wc: Electron.WebContents): BrowserWindow | undefined {
+  return previewOwners.get(wc)
+}
+
+/**
+ * Ventana independiente (con su marco) para previsualizar un medio: se puede arrastrar fuera de la ventana principal,
+ * incluso a otro monitor. Carga la misma interfaz con `#preview=…`; se cierra junto con la ventana principal.
+ */
+export function openPreviewWindow(owner: BrowserWindow, req: PreviewWindowRequest): void {
+  const kind = req.kind === 'audio' || req.kind === 'image' ? req.kind : 'video'
+  const mediaId = String(req.mediaId)
+  if (!/^[\w-]+$/.test(mediaId)) return
+  const existing = previewWindows.get(mediaId)
+  if (existing && !existing.isDestroyed()) {
+    existing.focus()
+    return
+  }
+  const name = String(req.name).slice(0, 200)
+  const win = new BrowserWindow({
+    width: 960,
+    height: 640,
+    minWidth: 480,
+    minHeight: 320,
+    title: name,
+    backgroundColor: '#1B1B1B',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+      autoplayPolicy: 'no-user-gesture-required'
+    }
+  })
+  win.setMenu(null)
+  hardenWindow(win, 'viditor-app://')
+  previewWindows.set(mediaId, win)
+  previewOwners.set(win.webContents, owner)
+  const closeWithOwner = (): void => {
+    if (!win.isDestroyed()) win.close()
+  }
+  owner.once('closed', closeWithOwner)
+  win.on('closed', () => {
+    previewWindows.delete(mediaId)
+    owner.removeListener('closed', closeWithOwner)
+  })
+  const params = new URLSearchParams({ preview: mediaId, kind, name, proxy: req.proxy ? '1' : '0', t: String(Math.max(0, Number(req.time) || 0)) })
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  void win.loadURL(`${devUrl ?? 'viditor-app://app/index.html'}#${params.toString()}`)
 }
 
 export function openHelpWindow(topic: string = 'index'): void {

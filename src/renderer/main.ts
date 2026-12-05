@@ -10,6 +10,9 @@ import App from './app/App.vue'
 const exportJob = /^#export=([\w-]+)$/.exec(location.hash)?.[1]
 if (exportJob) {
   void import('./export/runner').then((m) => m.runExport(exportJob))
+} else if (location.hash.startsWith('#preview=')) {
+  // Ventana de previsualización independiente: solo el reproductor
+  void import('./app/PreviewWindow.vue').then((m) => createApp(m.default).use(createPinia()).mount('#app'))
 } else {
   createApp(App).use(createPinia()).mount('#app')
 }

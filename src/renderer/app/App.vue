@@ -4,6 +4,7 @@ import { useProjectStore } from '@/stores/project'
 import { useUiStore } from '@/stores/ui'
 import { useTransitionsStore } from '@/stores/transitions'
 import { useExportStore } from '@/stores/export'
+import { useTimelineStore } from '@/stores/timeline'
 import TitleBar from './components/TitleBar.vue'
 import StatusBar from './components/StatusBar.vue'
 import StartScreen from './StartScreen.vue'
@@ -26,6 +27,7 @@ let offTask: (() => void) | undefined
 let offProxy: (() => void) | undefined
 let offOpenFile: (() => void) | undefined
 let offClose: (() => void) | undefined
+let offInsert: (() => void) | undefined
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 function onKey(e: KeyboardEvent): void {
@@ -53,6 +55,8 @@ onMounted(() => {
     if (project.isOpen && project.dirty) ui.closeAsk = true
     else window.viditor.window.forceClose()
   })
+  // Insertar desde una ventana de previsualización independiente
+  offInsert = window.viditor.preview.onInsertRequest(({ mediaId, where }) => void useTimelineStore().addMediaAt(mediaId, where))
   window.addEventListener('keydown', onKey)
   window.addEventListener('dragover', stopDrop)
   window.addEventListener('drop', stopDrop)
@@ -62,6 +66,7 @@ onUnmounted(() => {
   offProxy?.()
   offOpenFile?.()
   offClose?.()
+  offInsert?.()
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('dragover', stopDrop)
   window.removeEventListener('drop', stopDrop)

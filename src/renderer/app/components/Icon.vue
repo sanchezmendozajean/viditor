@@ -49,6 +49,7 @@ import filePlus from 'lucide-static/icons/file-plus.svg?raw'
 import logOut from 'lucide-static/icons/log-out.svg?raw'
 import undo from 'lucide-static/icons/undo-2.svg?raw'
 import redo from 'lucide-static/icons/redo-2.svg?raw'
+import popout from 'lucide-static/icons/external-link.svg?raw'
 import crop from 'lucide-static/icons/crop.svg?raw'
 import boxSelect from 'lucide-static/icons/box-select.svg?raw'
 import settings from 'lucide-static/icons/settings.svg?raw'
@@ -72,7 +73,7 @@ import italic from 'lucide-static/icons/italic.svg?raw'
 import rectangle from 'lucide-static/icons/rectangle-horizontal.svg?raw'
 import loader from 'lucide-static/icons/loader-circle.svg?raw'
 
-const icons = { loader, ruler, text: textIcon, rectangle, alignLeft, alignCenter, alignRight, bold, italic, folder, 'folder-open': folderOpen, 'folder-plus': folderPlus, plus, x, minus, square, copy, search, link, pencil, trash, unlink, alert, film, music, image, grid, list, help, save, download, video, eye, eyeOff, lock, unlock, vol, volOff, grip, pointer, razor, hand, magnet, right, down, flag, play, pause, skipBack, skipFwd, left, rightArrow, repeat, locate, locateFixed, paste, filePlus, logOut, undo, redo, crop, boxSelect, settings, arrowStart, arrowEnd, reset, maximize, sparkles, upload, bookOpen, keyboard }
+const icons = { loader, ruler, text: textIcon, rectangle, alignLeft, alignCenter, alignRight, bold, italic, folder, 'folder-open': folderOpen, 'folder-plus': folderPlus, plus, x, minus, square, copy, search, link, pencil, trash, unlink, alert, film, music, image, grid, list, help, save, download, video, eye, eyeOff, lock, unlock, vol, volOff, grip, pointer, razor, hand, magnet, right, down, flag, play, pause, skipBack, skipFwd, left, rightArrow, repeat, locate, locateFixed, paste, filePlus, logOut, undo, redo, popout, crop, boxSelect, settings, arrowStart, arrowEnd, reset, maximize, sparkles, upload, bookOpen, keyboard }
 export type IconName = keyof typeof icons
 
 const props = defineProps<{ name: IconName; size?: number }>()
