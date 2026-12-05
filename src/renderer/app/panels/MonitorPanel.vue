@@ -137,6 +137,36 @@ watch(cropAllowed, (ok) => {
   if (!ok) tool.value = 'select'
 })
 
+/**
+ * Tiradores de recorte: «L» en las esquinas y barras cortas en los lados, orientados con la rotación del clip.
+ * Cada uno es un trazo (`d`) que se dibuja en negro con borde blanco.
+ */
+const cropHandles = computed(() => {
+  const t = target.value
+  if (!cropping.value || !t) return []
+  const m = t.m
+  const len = (x: number, y: number): number => Math.hypot(x, y) || 1
+  const ex: [number, number] = [m[0] / len(m[0], m[1]), m[1] / len(m[0], m[1])]
+  const ey: [number, number] = [m[2] / len(m[2], m[3]), m[3] / len(m[2], m[3])]
+  const a = 15 * k.value // largo de los brazos, en unidades de proyecto
+  const pt = (o: [number, number], v: [number, number], d: number): string => `${o[0] + v[0] * d},${o[1] + v[1] * d}`
+  return handles.value.map((h) => {
+    const P = h.pos
+    let d: string
+    if (h.hu !== 0 && h.hv !== 0) d = `M${pt(P, ex, -h.hu * a)} L${P[0]},${P[1]} L${pt(P, ey, -h.hv * a)}` // esquina en «L», hacia dentro
+    else if (h.hu !== 0) d = `M${pt(P, ey, -a * 0.8)} L${pt(P, ey, a * 0.8)}` // lado vertical
+    else d = `M${pt(P, ex, -a * 0.8)} L${pt(P, ex, a * 0.8)}` // lado horizontal
+    return { id: h.id, hu: h.hu, hv: h.hv, d }
+  })
+})
+/** Cuadrícula de tercios sobre la parte visible. */
+const cropGrid = computed(() => {
+  const t = target.value
+  if (!cropping.value || !t) return ''
+  const P = (u: number, v: number): string => applyMatrix(t.m, u, v).join(',')
+  return [1 / 3, 2 / 3].map((f) => `M${P(f, 0)} L${P(f, 1)} M${P(0, f)} L${P(1, f)}`).join(' ')
+})
+
 /** Contorno punteado del fuente completo (lo recortado también): sirve de guía para recuperar lo recortado. */
 const cropGhost = computed(() => {
   const t = target.value
@@ -205,7 +235,7 @@ watch(() => [tl.playhead, tl.selection], hideHover, { deep: true })
 function onStageDown(e: PointerEvent): void {
   if (e.button !== 0) return
   const el = e.target as Element
-  if (el.closest('.handle, .anchor')) return // tiradores y anclaje del clip seleccionado
+  if (el.closest('.handle, .anchor, .crop-h')) return // tiradores y anclaje del clip seleccionado
   const [x, y] = toProject(e)
   const id = clipAt(x, y)
   if (!id) {
@@ -617,18 +647,12 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
               <line v-for="gy in guides.ys" :key="'y' + gy" x1="0" :y1="gy" :x2="W" :y2="gy" class="guide" />
               <polygon :points="poly" class="box" data-testid="transform-box" @pointerdown="startMove" />
               <template v-if="cropping">
-                <rect
-                  v-for="h in handles"
-                  :key="'c' + h.id"
-                  :x="h.pos[0] - hs"
-                  :y="h.pos[1] - hs"
-                  :width="hs * 2"
-                  :height="hs * 2"
-                  class="handle crop"
-                  :style="{ cursor: cursorFor(h.hu, h.hv) }"
-                  :data-testid="`crop-handle-${h.id}`"
-                  @pointerdown="startCrop($event, h.hu, h.hv)"
-                />
+                <path :d="cropGrid" class="crop-grid" />
+                <g v-for="h in cropHandles" :key="'c' + h.id" class="crop-h" :style="{ cursor: cursorFor(h.hu, h.hv) }" :data-testid="`crop-handle-${h.id}`" @pointerdown="startCrop($event, h.hu, h.hv)">
+                  <path :d="h.d" class="hit" />
+                  <path :d="h.d" class="outline" />
+                  <path :d="h.d" class="fill" />
+                </g>
               </template>
               <template v-if="rotHandle && !cropping">
                 <line :x1="rotHandle.from[0]" :y1="rotHandle.from[1]" :x2="rotHandle.pos[0]" :y2="rotHandle.pos[1]" class="rot-line" />
@@ -695,7 +719,11 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 .tool.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .tool:disabled { opacity: 0.35; cursor: not-allowed; }
 .crop-ghost { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0.7; }
-.handle.crop { fill: var(--accent); stroke: #fff; }
+.crop-grid { fill: none; stroke: #fff; stroke-width: 1; opacity: 0.55; vector-effect: non-scaling-stroke; pointer-events: none; }
+.crop-h path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: butt; stroke-linejoin: miter; }
+.crop-h .hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
+.crop-h .outline { stroke: #fff; stroke-width: 7; pointer-events: none; }
+.crop-h .fill { stroke: #000; stroke-width: 4; pointer-events: none; }
 .stage.panning, .stage.panning * { cursor: grabbing !important; }
 .stage { flex: 1; min-width: 0; min-height: 0; overflow: hidden; container-type: size; display: grid; place-items: center; }
 .frame { position: relative; width: calc(min(94cqw, calc(94cqh * var(--ratio))) * var(--zoom, 1)); aspect-ratio: var(--ratio); outline: 1px solid var(--border-subtle); background: #000; }
