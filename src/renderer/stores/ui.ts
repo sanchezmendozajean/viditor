@@ -37,7 +37,6 @@ export const useUiStore = defineStore('ui', {
     /** Pregunta al cerrar la ventana con cambios sin guardar */
     closeAsk: false,
     /** Medio que se previsualiza en el modal (doble clic en el panel Recursos) */
-    previewMediaId: null as string | null,
     /** Pregunta dónde pegar los clips copiados */
     pasteAsk: null as { resolve: (where: 'playhead' | 'selection' | 'end' | null) => void; title?: string; intro?: string; confirm?: string; icon?: 'paste' | 'text' | 'rectangle' } | null,
     deleteAsk: null as { files: string[]; others: string[]; resolve: (ok: boolean) => void } | null,

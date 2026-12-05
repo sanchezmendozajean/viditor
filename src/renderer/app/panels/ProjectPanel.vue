@@ -172,7 +172,10 @@ function onDragStart(e: DragEvent, m: MediaItem): void {
 function preview(m: MediaItem): void {
   if (isGeneratedKind(m.kind)) return // no hay archivo que previsualizar: se edita en el Inspector al colocarlo
   if (isMissing(m)) void project.relink(m.id)
-  else ui.previewMediaId = m.id
+  else if (m.kind === 'video' || m.kind === 'audio' || m.kind === 'image') {
+    // La previsualización siempre se abre en una ventana aparte (se puede arrastrar fuera de la ventana principal)
+    window.viditor.preview.open({ mediaId: m.id, name: fileName(m), kind: m.kind, proxy: !!m.proxy, time: 0 })
+  }
 }
 
 function onMenu(e: MouseEvent, m: MediaItem): void {

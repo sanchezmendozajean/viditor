@@ -90,8 +90,8 @@ export function openPreviewWindow(owner: BrowserWindow, req: PreviewWindowReques
     minWidth: 480,
     minHeight: 320,
     title: name,
+    frame: false, // barra de título propia (la misma de la aplicación)
     backgroundColor: '#1B1B1B',
-    autoHideMenuBar: true,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -104,6 +104,11 @@ export function openPreviewWindow(owner: BrowserWindow, req: PreviewWindowReques
   })
   win.setMenu(null)
   hardenWindow(win, 'viditor-app://')
+  const sendMax = (): void => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.windowMaximizedChanged, win.isMaximized())
+  }
+  win.on('maximize', sendMax)
+  win.on('unmaximize', sendMax)
   previewWindows.set(mediaId, win)
   previewOwners.set(win.webContents, owner)
   const closeWithOwner = (): void => {

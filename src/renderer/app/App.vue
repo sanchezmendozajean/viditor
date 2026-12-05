@@ -13,7 +13,6 @@ import NewProjectDialog from './dialogs/NewProjectDialog.vue'
 import ImportDialog from './dialogs/ImportDialog.vue'
 import DeleteMediaDialog from './dialogs/DeleteMediaDialog.vue'
 import PasteDialog from './dialogs/PasteDialog.vue'
-import MediaPreviewDialog from './dialogs/MediaPreviewDialog.vue'
 import CloseConfirmDialog from './dialogs/CloseConfirmDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import { handleKey } from './commands'
@@ -90,7 +89,6 @@ watch(
     <ImportDialog v-if="ui.importAsk" />
     <DeleteMediaDialog v-if="ui.deleteAsk" />
     <PasteDialog v-if="ui.pasteAsk" />
-    <MediaPreviewDialog v-if="ui.previewMediaId" />
     <CloseConfirmDialog v-if="ui.closeAsk" />
     <CommandPalette v-if="ui.paletteOpen" />
     <PreferencesDialog v-if="ui.prefsOpen" />
