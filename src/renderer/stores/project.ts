@@ -260,12 +260,14 @@ export const useProjectStore = defineStore('project', {
 
       // Durante la copia/traslado, cada archivo aparece como recurso pendiente (cancelable); al terminar pasa a ser un recurso normal.
       const startBins: string[] = []
+      const startFiles: string[] = []
       const off = window.viditor.media.onImportEvent((ev) => {
         if (ev.type === 'start') {
           this.mutate((p) => {
             for (const b of ev.bins) if (!p.bins.some((x) => x.id === b.id)) (p.bins.push(b), startBins.push(b.id))
           })
           this.pendingImports.push(...ev.files)
+          startFiles.push(...ev.files.map((f) => f.id))
         } else {
           this.pendingImports = this.pendingImports.filter((x) => x.id !== ev.id)
           const item = ev.item
@@ -277,6 +279,8 @@ export const useProjectStore = defineStore('project', {
         r = await window.viditor.media.import({ paths, mode, existingPaths: project.media.map((m) => m.path) })
       } finally {
         off()
+        // La importación terminó: ningún archivo de esta tanda puede seguir pendiente (p. ej. si se perdió un evento).
+        this.pendingImports = this.pendingImports.filter((x) => !startFiles.includes(x.id))
       }
       if (!r.ok) {
         this.pendingImports = []
