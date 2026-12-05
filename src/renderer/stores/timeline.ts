@@ -252,7 +252,8 @@ export const useTimelineStore = defineStore('timeline', {
     setPlayhead(t: number): void {
       const p = this.project
       if (!p) return
-      p.view.playhead = Math.max(0, ops.quantize(p, t))
+      // El cabezal no pasa del final del contenido
+      p.view.playhead = Math.max(0, Math.min(ops.quantize(p, t), this.duration))
     },
     /** Cabezal sin cuantizar (durante la reproducción). */
     setPlayheadRaw(t: number): void {
@@ -310,12 +311,12 @@ export const useTimelineStore = defineStore('timeline', {
         const sel = proj.tracks.find((t) => t.id === this.selectedTrackId)
         const kindOf = (src: Clip, m: MediaItem): Track['kind'] => proj.tracks.find((t) => t.id === src.trackId)?.kind ?? (m.kind === 'audio' ? 'audio' : 'video')
         const ofKind = (k: Track['kind']): Track[] => proj.tracks.filter((t) => t.kind === k)
-        let anchor = -1
+        let rowAnchor = -1
         if (sel) {
           const idxs = this.clipboard
             .filter((c) => proj.tracks.find((t) => t.id === c.trackId)?.kind === sel.kind)
             .map((c) => ofKind(sel.kind).findIndex((t) => t.id === c.trackId))
-          anchor = idxs.length ? Math.min(...idxs) : -1
+          rowAnchor = idxs.length ? Math.min(...idxs) : -1
         }
         for (const src of this.clipboard) {
           const m = proj.media.find((x) => x.id === src.mediaId)
@@ -326,7 +327,7 @@ export const useTimelineStore = defineStore('timeline', {
             const list = ofKind(kind)
             const from = list.findIndex((t) => t.id === src.trackId)
             const base = list.findIndex((t) => t.id === sel.id)
-            track = anchor >= 0 && from >= 0 ? (list[base + (from - anchor)] ?? sel) : sel
+            track = rowAnchor >= 0 && from >= 0 ? (list[base + (from - rowAnchor)] ?? sel) : sel
           } else {
             track = proj.tracks.find((t) => t.id === src.trackId)
           }

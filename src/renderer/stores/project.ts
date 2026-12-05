@@ -17,6 +17,8 @@ export const useProjectStore = defineStore('project', {
     savedAt: null as number | null,
     autosavedAt: null as number | null,
     missing: [] as string[],
+    /** Archivos que se están copiando/moviendo al proyecto (no se guardan en el .vdproj). */
+    pendingImports: [] as { id: string; name: string; binId: string | null; kind: MediaItem['kind'] }[],
     recents: [] as RecentProject[]
   }),
   getters: {
@@ -33,6 +35,7 @@ export const useProjectStore = defineStore('project', {
       this.opened = rest
       this.project = project
       this.missing = opened.missing
+      this.pendingImports = []
       this.dirty = false
       this.savedAt = Date.now()
       this.autosavedAt = null
@@ -255,14 +258,38 @@ export const useProjectStore = defineStore('project', {
         }
       }
 
-      const r = await window.viditor.media.import({ paths, mode, existingPaths: project.media.map((m) => m.path) })
+      // Durante la copia/traslado, cada archivo aparece como recurso pendiente (cancelable); al terminar pasa a ser un recurso normal.
+      const startBins: string[] = []
+      const off = window.viditor.media.onImportEvent((ev) => {
+        if (ev.type === 'start') {
+          this.mutate((p) => {
+            for (const b of ev.bins) if (!p.bins.some((x) => x.id === b.id)) (p.bins.push(b), startBins.push(b.id))
+          })
+          this.pendingImports.push(...ev.files)
+        } else {
+          this.pendingImports = this.pendingImports.filter((x) => x.id !== ev.id)
+          const item = ev.item
+          if (item) this.mutate((p) => void (p.media.some((m) => m.id === item.id) || p.media.push(item)))
+        }
+      })
+      let r
+      try {
+        r = await window.viditor.media.import({ paths, mode, existingPaths: project.media.map((m) => m.path) })
+      } finally {
+        off()
+      }
       if (!r.ok) {
+        this.pendingImports = []
         ui.showError(r.error)
         return []
       }
+      const result = r.value
       this.mutate((p) => {
-        p.bins.push(...r.value.bins)
-        p.media.push(...r.value.media)
+        const keep = new Set(result.bins.map((b) => b.id))
+        // Quita las bandejas creadas al empezar que quedaron vacías (p. ej. por cancelar)
+        p.bins = p.bins.filter((b) => !startBins.includes(b.id) || keep.has(b.id))
+        for (const b of result.bins) if (!p.bins.some((x) => x.id === b.id)) p.bins.push(b)
+        for (const m of result.media) if (!p.media.some((x) => x.id === m.id)) p.media.push(m)
       })
       // Guardar enseguida: con "mover" el archivo original ya no está en su sitio.
       await this.save()

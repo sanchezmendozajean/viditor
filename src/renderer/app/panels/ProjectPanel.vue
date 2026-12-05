@@ -23,12 +23,19 @@ const renaming = ref<string | null>(null)
 const draft = ref('')
 const renameInput = ref<HTMLInputElement[] | HTMLInputElement | null>(null)
 
-const bins = computed(() => (project.project?.bins ?? []).filter((b) => b.parentId === currentBin.value))
+/** Orden alfabético natural (sin distinguir mayúsculas ni acentos; "Clip 2" antes que "Clip 10"). */
+const byName = (a: string, b: string): number => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })
+const bins = computed(() => (project.project?.bins ?? []).filter((b) => b.parentId === currentBin.value).sort((a, b) => byName(a.name, b.name)))
 const items = computed(() =>
-  (project.project?.media ?? []).filter(
-    (m) => m.binId === currentBin.value && fileName(m).toLowerCase().includes(query.value.toLowerCase())
-  )
+  (project.project?.media ?? [])
+    .filter((m) => m.binId === currentBin.value && fileName(m).toLowerCase().includes(query.value.toLowerCase()))
+    .sort((a, b) => byName(fileName(a), fileName(b)))
 )
+/** Archivos que se están copiando/moviendo a esta bandeja (según el filtro de búsqueda). */
+const pending = computed(() => project.pendingImports.filter((p) => p.binId === currentBin.value && p.name.toLowerCase().includes(query.value.toLowerCase())).sort((a, b) => byName(a.name, b.name)))
+function cancelPending(id: string): void {
+  window.viditor.media.cancelImport(id)
+}
 const breadcrumb = computed(() => {
   const out: { id: string | null; name: string }[] = []
   let id = currentBin.value
@@ -230,7 +237,7 @@ function onDrop(e: DragEvent): void {
         <a @click="project.relink(project.missing[0] as string)">Revincular…</a>
       </div>
 
-      <div v-if="bins.length === 0 && items.length === 0" class="empty" data-testid="media-empty">
+      <div v-if="bins.length === 0 && items.length === 0 && pending.length === 0" class="empty" data-testid="media-empty">
         <Icon name="download" :size="28" />
         <p>Arrastra videos, audio o imágenes aquí<br /><span class="dim">o usa Archivo › Importar…</span></p>
       </div>
@@ -238,6 +245,13 @@ function onDrop(e: DragEvent): void {
       <div v-else-if="view === 'grid'" class="grid">
         <div v-for="b in bins" :key="b.id" class="card bin" @dblclick="currentBin = b.id">
           <Icon name="folder" :size="36" /><span class="name">{{ b.name }}</span>
+        </div>
+        <div v-for="p in pending" :key="p.id" class="card pending" data-testid="media-pending" :title="`${p.name}\nCopiando al proyecto…`">
+          <div class="thumb">
+            <Icon name="loader" :size="26" class="spin" />
+            <button class="cancel" data-testid="cancel-import" title="Cancelar" @click.stop="cancelPending(p.id)"><Icon name="x" :size="12" /></button>
+          </div>
+          <span class="name">{{ p.name }}</span>
         </div>
         <div v-for="m in items" :key="m.id" class="card" :class="{ sel: selected.includes(m.id) }" :data-media-id="m.id" data-testid="media-item" :title="`${m.path}\nDoble clic: previsualizar`" draggable="true" @dragstart="onDragStart($event, m)" @dragend="ui.dragMediaId = null" @click="select($event, m)" @dblclick="preview(m)" @contextmenu="onMenu($event, m)">
           <div class="thumb" :class="{ checker: m.kind === 'image' }">
@@ -256,6 +270,10 @@ function onDrop(e: DragEvent): void {
         <thead><tr><th>Nombre</th><th>Duración</th><th>Resolución</th><th>fps</th><th>Códec</th><th>Ubicación</th></tr></thead>
         <tbody>
           <tr v-for="b in bins" :key="b.id" @dblclick="currentBin = b.id"><td colspan="6"><Icon name="folder" :size="13" /> {{ b.name }}</td></tr>
+          <tr v-for="p in pending" :key="p.id" class="pending" data-testid="media-pending">
+            <td colspan="6"><Icon name="loader" :size="12" class="spin" /> {{ p.name }} <span class="dim">Copiando…</span>
+              <button class="cancel inline" data-testid="cancel-import" title="Cancelar" @click.stop="cancelPending(p.id)"><Icon name="x" :size="11" /></button></td>
+          </tr>
           <tr v-for="m in items" :key="m.id" :class="{ sel: selected.includes(m.id) }" :data-media-id="m.id" data-testid="media-row" draggable="true" @dragstart="onDragStart($event, m)" @dragend="ui.dragMediaId = null" @click="select($event, m)" @dblclick="preview(m)" @contextmenu="onMenu($event, m)">
             <td><Icon :name="isGeneratedKind(m.kind) ? kindIcon(m) : badge(m).icon" :size="12" />
               <input v-if="renaming === m.id" ref="renameInput" v-model="draft" class="rename" type="text" @click.stop @dblclick.stop @keydown.enter.prevent="commitRename" @keydown.esc.prevent="renaming = null" @blur="commitRename" />
@@ -297,6 +315,14 @@ function onDrop(e: DragEvent): void {
 .badge.missing { background: var(--danger); }
 .relink { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--danger); color: #fff; border: 0; border-radius: var(--radius); padding: 2px 8px; font-size: 10px; cursor: pointer; white-space: nowrap; }
 .relink.inline { position: static; transform: none; margin-left: 6px; }
+.card.pending { opacity: .75; cursor: default; }
+.card.pending:hover { background: none; }
+.pending .thumb { color: var(--accent); }
+.spin { animation: vd-spin 1s linear infinite; }
+@keyframes vd-spin { to { transform: rotate(360deg); } }
+.cancel { position: absolute; right: 3px; top: 3px; display: flex; padding: 2px; background: #000b; color: #fff; border: 0; border-radius: 2px; cursor: pointer; }
+.cancel:hover { background: var(--danger); }
+.cancel.inline { position: static; display: inline-flex; margin-left: 6px; vertical-align: middle; }
 .dur { position: absolute; right: 3px; bottom: 3px; font-size: 10px; background: #000b; padding: 0 3px; border-radius: 2px; }
 .name { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list { width: 100%; border-collapse: collapse; font-size: 10px; }

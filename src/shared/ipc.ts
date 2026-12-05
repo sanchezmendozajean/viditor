@@ -34,6 +34,12 @@ export interface ImportRequest {
   existingPaths: string[]
 }
 
+/** Eventos de main → renderer durante una importación con copia/traslado de archivos. */
+export type ImportEvent =
+  | { type: 'start'; files: { id: string; name: string; binId: string | null; kind: MediaItem['kind'] }[]; bins: MediaBin[] }
+  /** El archivo terminó (item) o se descartó (cancelado/error: sin item). */
+  | { type: 'file'; id: string; item?: MediaItem }
+
 export interface ImportPlan {
   /** Cantidad de archivos soportados tras expandir carpetas */
   count: number
@@ -115,6 +121,9 @@ export interface ViditorApi {
   media: {
     plan(paths: string[]): Promise<IpcResult<ImportPlan>>
     import(req: ImportRequest): Promise<IpcResult<ImportResult>>
+    /** Cancela la copia/traslado de un archivo en curso (id de `ImportEvent`). El original no se toca. */
+    cancelImport(fileId: string): void
+    onImportEvent(cb: (e: ImportEvent) => void): () => void
     /** URL (protocolo viditor-media://) de la miniatura de un medio. */
     thumbnailUrl(mediaId: string): string
     /** Ruta absoluta de un File soltado (drag & drop). */
@@ -213,6 +222,8 @@ export const IPC = {
   projectClose: 'project:close',
   mediaPlan: 'media:plan',
   mediaImport: 'media:import',
+  mediaImportEvent: 'media:import-event',
+  mediaImportCancel: 'media:import-cancel',
   mediaTask: 'media:task',
   mediaWaveform: 'media:waveform',
   mediaProxyReady: 'media:proxy-ready',

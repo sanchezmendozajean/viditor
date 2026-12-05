@@ -148,6 +148,8 @@ export function registerIpc(projects: ProjectService, registry: TransitionRegist
     })
   )
 
+  ipcMain.on(IPC.mediaImportCancel, (_e, fileId: string) => imports.cancel(String(fileId)))
+
   ipcMain.handle(IPC.mediaImport, (e, req: ImportRequest) =>
     guard(async () => {
       const dir = projects.dir
@@ -159,12 +161,19 @@ export function registerIpc(projects: ProjectService, registry: TransitionRegist
         mode: req.mode,
         existingPaths: (req.existingPaths ?? []).map(String)
       }
-      const result = await imports.import(dir, clean, (item, abs) => {
-        q.add(`thumb:${item.id}`, `Miniatura de ${item.path.split('/').pop()}`, async () => {
-          const out = join(dir, '.viditor', 'cache', 'thumbs', `${item.id}${item.kind === 'image' ? '.png' : '.jpg'}`) // PNG para conservar la transparencia
-          await makeThumbnail(abs, item.kind, item.probe?.duration ?? 0, out)
-        })
-      })
+      const result = await imports.import(
+        dir,
+        clean,
+        (item, abs) => {
+          q.add(`thumb:${item.id}`, `Miniatura de ${item.path.split('/').pop()}`, async () => {
+            const out = join(dir, '.viditor', 'cache', 'thumbs', `${item.id}${item.kind === 'image' ? '.png' : '.jpg'}`) // PNG para conservar la transparencia
+            await makeThumbnail(abs, item.kind, item.probe?.duration ?? 0, out)
+          })
+        },
+        (ev) => {
+          if (!e.sender.isDestroyed()) e.sender.send(IPC.mediaImportEvent, ev)
+        }
+      )
       projects.addMedia(result.media)
       startProxies(e.sender, result.media)
       return result

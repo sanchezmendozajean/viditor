@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { ExportProgress } from '../shared/export-model'
-import { IPC, type BackgroundTask, type TransitionFile, type ViditorApi } from '../shared/ipc'
+import { IPC, type BackgroundTask, type ImportEvent, type TransitionFile, type ViditorApi } from '../shared/ipc'
 
 function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
   const listener = (_e: Electron.IpcRendererEvent, value: T): void => cb(value)
@@ -37,6 +37,8 @@ const api: ViditorApi = {
   media: {
     plan: (paths) => ipcRenderer.invoke(IPC.mediaPlan, paths),
     import: (req) => ipcRenderer.invoke(IPC.mediaImport, req),
+    cancelImport: (fileId) => ipcRenderer.send(IPC.mediaImportCancel, fileId),
+    onImportEvent: (cb) => subscribe<ImportEvent>(IPC.mediaImportEvent, cb),
     thumbnailUrl: (mediaId) => `viditor-media://thumb/${encodeURIComponent(mediaId)}.jpg`,
     pathForFile: (file) => webUtils.getPathForFile(file),
     waveform: (mediaId, path) => ipcRenderer.invoke(IPC.mediaWaveform, mediaId, path),

@@ -45,9 +45,10 @@ const tracks = computed(() => p.value?.tracks ?? [])
 const fps = computed(() => p.value?.settings.fps ?? { num: 30, den: 1 })
 const rowH = (t: Track): number => (collapsed.has(t.id) ? COLLAPSED_H : t.height)
 const viewW = ref(800)
+const holdEnd = ref(0)
 // Sin margen vacío tras el último clip; durante un arrastre se amplía para poder llevar clips más allá del final.
 const contentEnd = computed(() => {
-  let end = tl.duration
+  let end = Math.max(tl.duration, holdEnd.value) // al recortar, la línea de tiempo no se encoge hasta soltar
   const pv = preview.value
   if (pv) for (const c of p.value?.clips ?? []) if (pv[c.id]) end = Math.max(end, pv[c.id]!.start + clipDuration(c) + 10)
   return end
@@ -140,6 +141,7 @@ function onClipDown(e: PointerEvent, clip: Clip, zone: Zone): void {
 
 function startTrim(e: PointerEvent, clip: Clip, edge: 'start' | 'end'): void {
   const before = tl.snapshot()
+  holdEnd.value = tl.duration
   const move = (ev: PointerEvent): void => {
     const t = snapped(quantize(p.value as never, timeAt(ev)), new Set([clip.id]))
     project.mutate((proj) => trimClipLive(proj, clip.id, edge, t))
@@ -149,6 +151,11 @@ function startTrim(e: PointerEvent, clip: Clip, edge: 'start' | 'end'): void {
     window.removeEventListener('pointerup', up)
     tl.snapGuide = null
     tl.commit('Recortar clip', before)
+    // Ahora sí se encoge la línea de tiempo
+    holdEnd.value = 0
+    // Si el cabezal quedó en el vacío tras el nuevo final, vuelve al final del contenido
+    if (tl.playhead > tl.duration) tl.setPlayhead(tl.duration)
+    void nextTick(revealEndIfOffscreen)
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
@@ -604,7 +611,7 @@ function revealEndIfOffscreen(): void {
 watch(
   () => tl.duration,
   (d, old) => {
-    if (d < old) void nextTick(revealEndIfOffscreen)
+    if (d < old && !holdEnd.value) void nextTick(revealEndIfOffscreen)
   }
 )
 
@@ -737,7 +744,7 @@ function clipsOf(t: Track): Clip[] {
             </div>
           </div>
 
-          <div class="playhead" :style="{ left: playheadX + 'px' }" data-testid="playhead" />
+          <div class="playhead" :class="{ 'at-end': tl.playhead > 0 && tl.playhead >= contentEnd - 1e-6 }" :style="{ left: playheadX + 'px' }" data-testid="playhead" />
           <div v-if="tl.snapGuide !== null" class="snap-guide" :style="{ left: HEADER_W + tl.snapGuide * zoom + 'px' }" />
           <div v-if="marquee" class="marquee" :style="{ left: Math.min(marquee.x0, marquee.x1) + 'px', top: Math.min(marquee.y0, marquee.y1) + 'px', width: Math.abs(marquee.x1 - marquee.x0) + 'px', height: Math.abs(marquee.y1 - marquee.y0) + 'px' }" />
           <div v-if="reorder" class="insert-line" :style="{ top: reorder.lineY - 1 + 'px', width: HEADER_W + contentW + 'px' }" data-testid="insert-line" />
@@ -758,7 +765,7 @@ function clipsOf(t: Track): Clip[] {
 .scroller { position: absolute; inset: 0; overflow: auto; background: var(--bg-panel); }
 .scroller.tool-razor .lane { cursor: crosshair; }
 .scroller.tool-hand .lane, .scroller.tool-hand :deep(.clip) { cursor: grab; }
-.content { position: relative; min-width: 100%; }
+.content { position: relative; min-width: 100%; overflow-x: clip; } /* clip (no hidden): la flecha del cabezal al final no ensancha el scroll y se conservan los elementos sticky */
 .ruler-row { position: sticky; top: 0; z-index: 8; display: flex; height: 24px; }
 .corner { position: sticky; left: 0; z-index: 9; flex: none; width: 170px; height: 24px; display: flex; align-items: center; padding-left: 10px; background: var(--bg-panel-header); border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); color: var(--accent); font-size: 12px; }
 .row { display: flex; position: relative; border-bottom: 1px solid var(--border); }
@@ -780,6 +787,7 @@ function clipsOf(t: Track): Clip[] {
 .drop-junction { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--accent); box-shadow: 0 0 8px var(--accent); z-index: 6; pointer-events: none; }
 .drop-ghost { position: absolute; top: 2px; bottom: 3px; background: rgba(45, 140, 235, 0.35); border: 1px dashed var(--accent); border-radius: 2px; pointer-events: none; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 0; z-index: 5; pointer-events: none; border-left: 1px solid var(--accent); }
+.playhead.at-end { margin-left: -1px; } /* al final del contenido la línea queda dentro del recorte */
 .ph-cap { position: absolute; top: 0; margin-left: -6px; z-index: 8; pointer-events: none; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid var(--accent); }
 .snap-guide { position: absolute; top: 24px; bottom: 0; width: 1px; background: #ffd24a; z-index: 5; pointer-events: none; }
 .marquee { position: absolute; border: 1px solid var(--accent); background: rgba(45, 140, 235, 0.15); z-index: 7; pointer-events: none; }

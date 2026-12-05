@@ -3,6 +3,7 @@ import { onUnmounted, reactive, ref, watch } from 'vue'
 import { engine } from '@/engine/engine'
 import { useUiStore, WORKSPACES } from '@/stores/ui'
 import { useProjectStore } from '@/stores/project'
+import { useAppPrefs } from '@/stores/prefs'
 import Splitter from './components/Splitter.vue'
 import Icon from './components/Icon.vue'
 import ProjectPanel from './panels/ProjectPanel.vue'
@@ -45,6 +46,24 @@ const leftTabs = [
 ]
 const size = reactive({ left: 300, right: 300, bottom: 260, meters: 120, tLeft: 220, tRight: 340, console: 160 })
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v))
+
+// Los tamaños de los paneles se recuerdan entre sesiones (preferencias de la app).
+const prefs = useAppPrefs()
+function restoreSizes(): void {
+  for (const k of Object.keys(size) as (keyof typeof size)[]) {
+    const v = prefs.panelSizes[k]
+    if (typeof v === 'number') size[k] = v
+  }
+}
+restoreSizes()
+watch(() => prefs.loaded, restoreSizes)
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+watch(size, () => {
+  if (!prefs.loaded) return
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void prefs.update({ panelSizes: { ...prefs.panelSizes, ...size } }), 400)
+})
+onUnmounted(() => saveTimer && clearTimeout(saveTimer))
 
 function setWorkspace(id: (typeof WORKSPACES)[number]['id']): void {
   ui.workspace = id
