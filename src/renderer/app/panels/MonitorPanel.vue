@@ -720,7 +720,7 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 .tool:disabled { opacity: 0.35; cursor: not-allowed; }
 .crop-ghost { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0.7; }
 .crop-grid { fill: none; stroke: #fff; stroke-width: 1; opacity: 0.55; vector-effect: non-scaling-stroke; pointer-events: none; }
-.crop-h path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: butt; stroke-linejoin: miter; }
+.crop-h path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: square; stroke-linejoin: miter; } /* cap cuadrado: el borde blanco (7) rodea también los extremos del trazo negro (4) */
 .crop-h .hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .crop-h .outline { stroke: #fff; stroke-width: 7; pointer-events: none; }
 .crop-h .fill { stroke: #000; stroke-width: 4; pointer-events: none; }
