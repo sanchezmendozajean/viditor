@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { buildFrame, clipGeometry, clipMatrix, solvePosition, applyMatrix, worldCenter, activeClipsAt, type DrawOp, type Matrix } from '@shared/render-model'
+import { buildFrame, clipGeometry, clipMatrix, solvePosition, setCropKeepingContent, applyMatrix, worldCenter, activeClipsAt, type DrawOp, type Matrix } from '@shared/render-model'
 import { formatTimecode, parseTimecode } from '@shared/timecode'
 import { scaleTextGenerator, contentSize } from '@shared/generated'
 import type { Clip, TextGenerator } from '@shared/project-schema'
@@ -125,6 +125,33 @@ function toProject(e: { clientX: number; clientY: number }): [number, number] {
   if (!r) return [0, 0]
   return [((e.clientX - r.left) / r.width) * W.value, ((e.clientY - r.top) / r.height) * H.value]
 }
+
+// ───────── Herramientas ─────────
+
+type Tool = 'select' | 'crop'
+const tool = ref<Tool>('select')
+/** Recortar solo aplica a un clip de video o imagen seleccionado (no a texto ni formas). */
+const cropAllowed = computed(() => !!target.value && !target.value.clip.generator)
+const cropping = computed(() => tool.value === 'crop' && cropAllowed.value)
+watch(cropAllowed, (ok) => {
+  if (!ok) tool.value = 'select'
+})
+
+/** Contorno punteado del fuente completo (lo recortado también): sirve de guía para recuperar lo recortado. */
+const cropGhost = computed(() => {
+  const t = target.value
+  if (!cropping.value || !t) return ''
+  const { crop, flipH, flipV } = t.clip.transform
+  const L = flipH ? crop.right : crop.left
+  const R = flipH ? crop.left : crop.right
+  const T = flipV ? crop.bottom : crop.top
+  const B = flipV ? crop.top : crop.bottom
+  const u0 = -L / t.g.cw
+  const u1 = 1 + R / t.g.cw
+  const v0 = -T / t.g.ch
+  const v1 = 1 + B / t.g.ch
+  return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => applyMatrix(t.m, u as number, v as number).join(',')).join(' ')
+})
 
 // ───────── Selección desde el monitor ─────────
 
@@ -408,6 +435,37 @@ function startScale(e: PointerEvent, hu: number, hv: number): void {
   })
 }
 
+/** Arrastre de un tirador con la herramienta Recortar: cambia los bordes de recorte (en píxeles del fuente). */
+function startCrop(e: PointerEvent, hu: number, hv: number): void {
+  const t = target.value
+  if (!t) return
+  const { clip, g, m } = t
+  const tr = clip.transform
+  const c0 = { ...tr.crop }
+  const det = m[0] * m[3] - m[1] * m[2]
+  if (Math.abs(det) < 1e-9) return
+  // Lado tal como se VE → borde del fuente (el volteo los intercambia)
+  const keyH = hu === 0 ? null : (hu < 0) !== tr.flipH ? 'left' : 'right'
+  const keyV = hv === 0 ? null : (hv < 0) !== tr.flipV ? 'top' : 'bottom'
+  const apply = (cl: Clip, key: 'left' | 'top' | 'right' | 'bottom', value: number): void => {
+    const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
+    const total = key === 'left' || key === 'right' ? g.sw : g.sh
+    const max = total - 1 - cl.transform.crop[opposite[key]] // siempre queda al menos 1 px visible
+    setCropKeepingContent(cl.transform, g, key, Math.round(Math.min(max, Math.max(0, value))))
+  }
+  gesture(e, 'Recortar clip', (p) => {
+    const dx = p[0] - m[4]
+    const dy = p[1] - m[5]
+    // (u, v): posición del puntero en el cuadro del clip AL EMPEZAR (0..1 = visible; fuera = ya recortado)
+    const u = (m[3] * dx - m[2] * dy) / det
+    const v = (-m[1] * dx + m[0] * dy) / det
+    tl.liveSelected((cl) => {
+      if (keyH) apply(cl, keyH, c0[keyH] + (hu < 0 ? u : 1 - u) * g.cw)
+      if (keyV) apply(cl, keyV, c0[keyV] + (hv < 0 ? v : 1 - v) * g.ch)
+    })
+  })
+}
+
 function startRotate(e: PointerEvent): void {
   const t = target.value
   const pivot = anchorPos.value
@@ -534,21 +592,50 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 <template>
   <Panel title="Monitor del programa" help="monitor">
     <div class="monitor" tabindex="0" data-testid="monitor" @pointerdown.capture="($event.currentTarget as HTMLElement).focus({ preventScroll: true })" @keydown="onMonitorKey" @wheel.prevent="onWheel">
+      <div class="work">
+      <div class="tools" role="toolbar" aria-label="Herramientas del monitor" data-testid="monitor-tools">
+        <button class="icon-btn tool" :class="{ on: tool === 'select' }" title="Seleccionar: elegir, mover y cambiar el tamaño del clip" data-testid="tool-select" @click="tool = 'select'"><Icon name="pointer" :size="16" /></button>
+        <button
+          class="icon-btn tool"
+          :class="{ on: cropping }"
+          :disabled="!cropAllowed"
+          :title="cropAllowed ? 'Recortar: arrastra los tiradores para recortar el clip' : 'Recortar: selecciona un clip de video o imagen (no aplica a texto ni formas)'"
+          data-testid="tool-crop"
+          @click="tool = 'crop'"
+        >
+          <Icon name="crop" :size="16" />
+        </button>
+      </div>
       <div class="stage" :class="{ panning }" data-testid="monitor-stage" @pointerdown="startPan" @mousedown.middle.prevent @auxclick.prevent>
         <div class="frame" :style="{ '--ratio': ratio, '--zoom': viewZoom / 100, transform: `translate(${pan.x}px, ${pan.y}px)` }" data-testid="monitor-frame">
           <canvas ref="canvas" class="gl" data-testid="monitor-canvas" />
           <svg ref="stage" class="overlay" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" @pointerdown.capture="onStageDown" @pointermove="onStageMove" @pointerleave="hideHover">
             <polygon v-if="hoverPoly" :points="hoverPoly" class="hover-box" data-testid="hover-box" />
+            <polygon v-if="cropGhost" :points="cropGhost" class="crop-ghost" data-testid="crop-ghost" />
             <template v-if="target && corners">
               <line v-for="gx in guides.xs" :key="'x' + gx" :x1="gx" y1="0" :x2="gx" :y2="H" class="guide" />
               <line v-for="gy in guides.ys" :key="'y' + gy" x1="0" :y1="gy" :x2="W" :y2="gy" class="guide" />
               <polygon :points="poly" class="box" data-testid="transform-box" @pointerdown="startMove" />
-              <template v-if="rotHandle">
+              <template v-if="cropping">
+                <rect
+                  v-for="h in handles"
+                  :key="'c' + h.id"
+                  :x="h.pos[0] - hs"
+                  :y="h.pos[1] - hs"
+                  :width="hs * 2"
+                  :height="hs * 2"
+                  class="handle crop"
+                  :style="{ cursor: cursorFor(h.hu, h.hv) }"
+                  :data-testid="`crop-handle-${h.id}`"
+                  @pointerdown="startCrop($event, h.hu, h.hv)"
+                />
+              </template>
+              <template v-if="rotHandle && !cropping">
                 <line :x1="rotHandle.from[0]" :y1="rotHandle.from[1]" :x2="rotHandle.pos[0]" :y2="rotHandle.pos[1]" class="rot-line" />
                 <circle :cx="rotHandle.pos[0]" :cy="rotHandle.pos[1]" :r="hs * 0.9" class="handle round" style="cursor: crosshair" data-testid="handle-rotate" @pointerdown="startRotate" />
               </template>
               <rect
-                v-for="h in handles"
+                v-for="h in cropping ? [] : handles"
                 :key="h.id"
                 :x="h.pos[0] - hs"
                 :y="h.pos[1] - hs"
@@ -559,7 +646,7 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
                 :data-testid="`handle-${h.id}`"
                 @pointerdown="startScale($event, h.hu, h.hv)"
               />
-              <g v-if="anchorPos" class="anchor" data-testid="anchor-point" @pointerdown="startAnchor">
+              <g v-if="anchorPos && !cropping" class="anchor" data-testid="anchor-point" @pointerdown="startAnchor">
                 <circle :cx="anchorPos[0]" :cy="anchorPos[1]" :r="hs * 1.1" />
                 <line :x1="anchorPos[0] - hs * 1.8" :y1="anchorPos[1]" :x2="anchorPos[0] + hs * 1.8" :y2="anchorPos[1]" />
                 <line :x1="anchorPos[0]" :y1="anchorPos[1] - hs * 1.8" :x2="anchorPos[0]" :y2="anchorPos[1] + hs * 1.8" />
@@ -567,6 +654,7 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
             </template>
           </svg>
         </div>
+      </div>
       </div>
 
       <div class="bar">
@@ -601,8 +689,15 @@ const cursorFor =(hu: number, hv: number): string => (hu !== 0 && hv !== 0 ? (hu
 
 <style scoped>
 .monitor { outline: none; height: 100%; background: var(--monitor-bg); display: flex; flex-direction: column; }
+.work { flex: 1; min-height: 0; display: flex; }
+.tools { flex: none; width: 38px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-right: 1px solid var(--border-subtle); }
+.tool { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 4px; }
+.tool.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.tool:disabled { opacity: 0.35; cursor: not-allowed; }
+.crop-ghost { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0.7; }
+.handle.crop { fill: var(--accent); stroke: #fff; }
 .stage.panning, .stage.panning * { cursor: grabbing !important; }
-.stage { flex: 1; min-height: 0; overflow: hidden; container-type: size; display: grid; place-items: center; }
+.stage { flex: 1; min-width: 0; min-height: 0; overflow: hidden; container-type: size; display: grid; place-items: center; }
 .frame { position: relative; width: calc(min(94cqw, calc(94cqh * var(--ratio))) * var(--zoom, 1)); aspect-ratio: var(--ratio); outline: 1px solid var(--border-subtle); background: #000; }
 .gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
