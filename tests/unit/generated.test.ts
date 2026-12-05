@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseProject } from '../../src/shared/migrations'
-import type { MediaItem, Project } from '../../src/shared/project-schema'
-import { contentSize, generatorSize, isGeneratedKind } from '../../src/shared/generated'
+import type { MediaItem, Project, TextGenerator } from '../../src/shared/project-schema'
+import { contentSize, generatorSize, isGeneratedKind, scaleTextGenerator } from '../../src/shared/generated'
 import { buildFrame, clipGeometry } from '../../src/shared/render-model'
 import * as ops from '../../src/shared/timeline-ops'
 
@@ -69,6 +69,20 @@ describe('texto y formas (recursos generados)', () => {
     const m = (buildFrame(p, 0.5).ops[0] as { matrix: number[] }).matrix
     expect(m[0]).toBeCloseTo(grown[0])
     expect(m[3]).toBeCloseTo(grown[1])
+  })
+
+  it('el fondo del texto amplía la caja con el padding y escalar el texto es vectorial', () => {
+    const p = project()
+    const c = ops.makeClip(p, media(p, 't1'), 'v1', 0, 'c1')
+    const g = c.generator as TextGenerator
+    const [w, h] = contentSize(g)
+    g.background = { ...g.background, enabled: true, padX: 20, padY: 10 }
+    expect(contentSize(g)).toEqual([w + 40, h + 20])
+    const big = scaleTextGenerator(g, 2)
+    expect(big.fontSize).toBeCloseTo(g.fontSize * 2)
+    expect(big.background.padX).toBe(40)
+    expect(big.background.radius).toBeCloseTo(g.background.radius * 2)
+    expect(contentSize(big)[0]).toBeCloseTo(contentSize(g)[0] * 2)
   })
 
   it('el frame incluye una capa con el generador y sobrevive a guardar y abrir', () => {

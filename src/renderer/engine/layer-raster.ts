@@ -103,25 +103,42 @@ function drawText(ctx: CanvasRenderingContext2D, g: TextGenerator, k: number): v
   ctx.textBaseline = 'middle'
   ctx.textAlign = g.align
   ctx.lineJoin = 'round'
+  // Con fondo, el texto se desplaza por el padding y el fondo ocupa el cuadro ampliado
+  const bg = g.background
+  const ox = pad + (bg.enabled ? bg.padX : 0)
+  const oy = pad + (bg.enabled ? bg.padY : 0)
   let lines: string[]
   let lh = g.fontSize * g.lineHeight
   let x: number
   let top: number
   if (g.autoFit) {
-    // Caja = tinta: la esquina superior izquierda de lo pintado cae justo en (pad, pad)
+    // Caja = tinta: la esquina superior izquierda de lo pintado cae justo en (ox, oy)
     const ink = inkBounds(ctx, g)
     lines = ink.lines
     lh = ink.lh
-    x = pad - ink.x0
-    top = pad - ink.y0
+    x = ox - ink.x0
+    top = oy - ink.y0
   } else {
     lines = wrapLines(ctx, g.text, g.boxWidth)
-    top = pad + (g.boxHeight - lines.length * lh) / 2
-    x = g.align === 'left' ? pad : g.align === 'right' ? pad + g.boxWidth : pad + g.boxWidth / 2
+    top = oy + (g.boxHeight - lines.length * lh) / 2
+    x = g.align === 'left' ? ox : g.align === 'right' ? ox + g.boxWidth : ox + g.boxWidth / 2
   }
+  if (bg.enabled) {
+    const w = g.boxWidth + 2 * bg.padX
+    const h = g.boxHeight + 2 * bg.padY
+    const r = Math.min(bg.radius, w / 2, h / 2)
+    ctx.beginPath()
+    if (r > 0) ctx.roundRect(pad, pad, w, h, r)
+    else ctx.rect(pad, pad, w, h)
+    if (g.shadow.enabled) applyShadow(ctx, g, k)
+    ctx.fillStyle = rgba(bg.color, bg.opacity)
+    ctx.fill()
+    clearShadow(ctx)
+  }
+  const textShadow = g.shadow.enabled && !bg.enabled // con fondo, la sombra ya se aplicó a él
   const each = (paint: (line: string, y: number) => void): void => lines.forEach((line, i) => paint(line, top + i * lh + lh / 2))
   if (g.stroke.enabled && g.stroke.width > 0) {
-    if (g.shadow.enabled) applyShadow(ctx, g, k)
+    if (textShadow) applyShadow(ctx, g, k)
     ctx.lineWidth = g.stroke.width
     ctx.strokeStyle = g.stroke.color
     each((line, y) => ctx.strokeText(line, x, y))
@@ -129,7 +146,7 @@ function drawText(ctx: CanvasRenderingContext2D, g: TextGenerator, k: number): v
     ctx.fillStyle = g.color
     each((line, y) => ctx.fillText(line, x, y))
   } else {
-    if (g.shadow.enabled) applyShadow(ctx, g, k)
+    if (textShadow) applyShadow(ctx, g, k)
     ctx.fillStyle = g.color
     each((line, y) => ctx.fillText(line, x, y))
   }

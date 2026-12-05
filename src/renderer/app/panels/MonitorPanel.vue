@@ -2,7 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { buildFrame, clipGeometry, clipMatrix, solvePosition, applyMatrix, worldCenter, activeClipsAt, type DrawOp, type Matrix } from '@shared/render-model'
 import { formatTimecode, parseTimecode } from '@shared/timecode'
+import { scaleTextGenerator, contentSize } from '@shared/generated'
+import type { Clip, TextGenerator } from '@shared/project-schema'
+import { isAnimated } from '@shared/keyframes'
 import { engine } from '@/engine/engine'
+import { fitTextBox } from '@/engine/layer-raster'
 import { useProjectStore } from '@/stores/project'
 import { useTimelineStore } from '@/stores/timeline'
 import { useAppPrefs } from '@/stores/prefs'
@@ -268,6 +272,26 @@ function startScale(e: PointerEvent, hu: number, hv: number): void {
   const x0 = tr.x
   const y0 = tr.y
   const corner = hu !== 0 && hv !== 0
+  // Un texto no se amplía como imagen (se vería borroso): el factor se «hornea» en el tamaño de fuente, el cuadro, el
+  // contorno, la sombra y el fondo, y la escala del clip se queda cerca de 1 (como al redimensionar texto en Illustrator).
+  const gen0: TextGenerator | null = clip.generator?.type === 'text' && !isAnimated(clip, 'scaleX') && !isAnimated(clip, 'scaleY') ? JSON.parse(JSON.stringify(clip.generator)) : null
+  const [cw0, ch0] = gen0 ? contentSize(gen0) : [1, 1]
+  const writeScale = (c: Clip, fx: number, fy: number): void => {
+    const Sx = sx0 * fx
+    const Sy = sy0 * fy
+    if (!gen0 || c.generator?.type !== 'text') {
+      c.transform.scaleX = Sx
+      c.transform.scaleY = Sy
+      return
+    }
+    // m: factor de horneado (media geométrica); el resto, si el cambio no es proporcional, queda como escala del clip
+    const m = Math.min(Math.max(Math.sqrt(Sx * Sy), 1 / gen0.fontSize), 8000 / Math.max(cw0, ch0))
+    const ng = scaleTextGenerator(gen0, m)
+    if (ng.autoFit) Object.assign(ng, fitTextBox(ng))
+    c.generator = ng
+    c.transform.scaleX = Sx / m
+    c.transform.scaleY = Sy / m
+  }
   // El punto de anclaje queda fijo: la distancia del tirador al anclaje (no al centro) fija el nuevo tamaño.
   // Si el tirador arrastrado está sobre el propio anclaje (en ese eje no hay referencia), se escala desde el centro.
   const P = applyMatrix(m, tr.anchorX, tr.anchorY)
@@ -343,8 +367,7 @@ function startScale(e: PointerEvent, hu: number, hv: number): void {
       fy = Math.max(0.01, fy)
       ;[fx, fy] = snapScale(fx, fy, P, offU, offV, free, ev)
       tl.liveSelected((c) => {
-        c.transform.scaleX = sx0 * fx
-        c.transform.scaleY = sy0 * fy
+        writeScale(c, fx, fy)
         // El anclaje no se mueve: x/y compensan el cambio de tamaño del cuadro
         c.transform.x = x0 + (tr.anchorX - 0.5) * (g.bw - g.bw * fx)
         c.transform.y = y0 + (tr.anchorY - 0.5) * (g.bh - g.bh * fy)
@@ -378,8 +401,7 @@ function startScale(e: PointerEvent, hu: number, hv: number): void {
     const bh = g.bh * fy
     const pos = solvePosition(s, C, { bw, bh }, tr.rotation, { x: tr.anchorX, y: tr.anchorY })
     tl.liveSelected((c) => {
-      c.transform.scaleX = sx0 * fx
-      c.transform.scaleY = sy0 * fy
+      writeScale(c, fx, fy)
       c.transform.x = pos.x
       c.transform.y = pos.y
     })

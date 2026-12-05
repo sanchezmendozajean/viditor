@@ -81,6 +81,16 @@ const shadow = z.object({
   offsetY: z.number().default(4)
 })
 export const DEFAULT_STROKE = { enabled: false, color: '#000000', width: 4 }
+/** Fondo del texto: un rectángulo (con esquinas redondeadas) detrás, con margen interior horizontal y vertical. */
+const textBackground = z.object({
+  enabled: z.boolean().default(false),
+  color: color.default('#000000'),
+  opacity: z.number().min(0).max(1).default(1),
+  padX: z.number().min(0).default(24),
+  padY: z.number().min(0).default(12),
+  radius: z.number().min(0).default(12)
+})
+export const DEFAULT_TEXT_BG = { enabled: false, color: '#000000', opacity: 1, padX: 24, padY: 12, radius: 12 }
 export const DEFAULT_SHADOW = { enabled: false, color: '#000000', opacity: 0.6, blur: 8, offsetX: 4, offsetY: 4 }
 
 /** Texto: se dibuja en un cuadro de `boxWidth × boxHeight` px del proyecto (con ajuste de línea y alineación). */
@@ -96,6 +106,8 @@ export const textGeneratorSchema = z.object({
   color: color.default('#ffffff'),
   stroke: stroke.default(DEFAULT_STROKE),
   shadow: shadow.default(DEFAULT_SHADOW),
+  /** Fondo detrás del texto. Con fondo, la sombra se aplica al fondo y no a las letras. */
+  background: textBackground.default(DEFAULT_TEXT_BG),
   /** El cuadro se ajusta a los píxeles visibles del texto (y se recalcula al editarlo). Si es false, manda `boxWidth × boxHeight`. */
   autoFit: z.boolean().default(false),
   boxWidth: z.number().min(1).default(800),

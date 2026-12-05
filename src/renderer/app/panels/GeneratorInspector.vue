@@ -10,7 +10,7 @@ import Icon from '../components/Icon.vue'
 
 /** Propiedades de un clip de texto o forma (posición, escala, rotación, opacidad y tiempos están en las secciones generales). */
 const tl = useTimelineStore()
-const open = reactive({ content: true, stroke: true, shadow: true })
+const open = reactive({ content: true, background: true, stroke: true, shadow: true })
 
 const clip = computed<Clip | undefined>(() => tl.selectedClips[0])
 const g = computed<Generator | undefined>(() => clip.value?.generator)
@@ -160,6 +160,26 @@ const aligns = [
           <label>Esquinas</label>
           <ScrubNumber :model-value="rect.radius" :decimals="0" :min="0" :max="4000" suffix=" px" data-testid="gen-radius" @start="begin" @update:model-value="live((gen) => gen.type === 'rectangle' && (gen.radius = $event))" @end="finish('Cambiar esquinas')" />
         </template>
+      </div>
+    </section>
+
+    <!-- Fondo del texto -->
+    <section v-if="text">
+      <header @click="open.background = !open.background">
+        <Icon :name="open.background ? 'down' : 'right'" :size="12" /><Icon name="rectangle" :size="12" class="kind" /><span class="title">Fondo</span>
+        <input type="checkbox" :checked="text.background.enabled" title="Activar fondo" data-testid="gen-bg-on" @click.stop @change="editText('Fondo', (gen) => (gen.background.enabled = checked($event)))" />
+      </header>
+      <div v-if="open.background" class="grid" :class="{ off: !text.background.enabled }">
+        <label>Color</label>
+        <input type="color" :value="text.background.color" data-testid="gen-bg-color" @pointerdown="begin" @input="liveText((gen) => (gen.background.color = val($event)))" @change="finish('Cambiar color del fondo')" />
+        <label>Opacidad</label>
+        <ScrubNumber :model-value="text.background.opacity * 100" :decimals="0" :min="0" :max="100" suffix=" %" data-testid="gen-bg-opacity" @start="begin" @update:model-value="liveText((gen) => (gen.background.opacity = $event / 100))" @end="finish('Cambiar opacidad del fondo')" />
+        <label>Margen horizontal</label>
+        <ScrubNumber :model-value="text.background.padX" :decimals="0" :min="0" :max="2000" suffix=" px" data-testid="gen-bg-padx" @start="begin" @update:model-value="liveText((gen) => (gen.background.padX = $event))" @end="finish('Cambiar margen horizontal')" />
+        <label>Margen vertical</label>
+        <ScrubNumber :model-value="text.background.padY" :decimals="0" :min="0" :max="2000" suffix=" px" data-testid="gen-bg-pady" @start="begin" @update:model-value="liveText((gen) => (gen.background.padY = $event))" @end="finish('Cambiar margen vertical')" />
+        <label>Esquinas</label>
+        <ScrubNumber :model-value="text.background.radius" :decimals="0" :min="0" :max="4000" suffix=" px" data-testid="gen-bg-radius" @start="begin" @update:model-value="liveText((gen) => (gen.background.radius = $event))" @end="finish('Cambiar esquinas del fondo')" />
       </div>
     </section>
 

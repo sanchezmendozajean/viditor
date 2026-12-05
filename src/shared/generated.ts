@@ -4,7 +4,7 @@
  * exportación coincidan sin medir texto.
  */
 import type { Generator, MediaItem, ProjectSettings, RectGenerator, TextGenerator } from './project-schema'
-import { DEFAULT_SHADOW, DEFAULT_STROKE } from './project-schema'
+import { DEFAULT_SHADOW, DEFAULT_STROKE, DEFAULT_TEXT_BG } from './project-schema'
 
 export type GeneratedKind = 'text' | 'shape'
 export const isGeneratedKind = (k: MediaItem['kind'] | undefined): k is GeneratedKind => k === 'text' || k === 'shape'
@@ -52,7 +52,25 @@ export function effectPad(g: Generator): number {
 
 /** Cuadro (sin margen) del contenido, en px del proyecto. */
 export function contentSize(g: Generator): [number, number] {
-  return g.type === 'text' ? [g.boxWidth, g.boxHeight] : [g.width, g.height]
+  if (g.type === 'rectangle') return [g.width, g.height]
+  const bg = g.background
+  return bg.enabled ? [g.boxWidth + 2 * bg.padX, g.boxHeight + 2 * bg.padY] : [g.boxWidth, g.boxHeight]
+}
+
+/**
+ * Escala un texto de forma vectorial (como Illustrator): en vez de ampliar los píxeles, multiplica por `m` el cuerpo,
+ * el cuadro, el contorno, la sombra y el fondo. Devuelve una copia.
+ */
+export function scaleTextGenerator(g: TextGenerator, m: number): TextGenerator {
+  return {
+    ...g,
+    fontSize: Math.max(1, g.fontSize * m),
+    boxWidth: Math.max(1, g.boxWidth * m),
+    boxHeight: Math.max(1, g.boxHeight * m),
+    stroke: { ...g.stroke, width: g.stroke.width * m },
+    shadow: { ...g.shadow, blur: g.shadow.blur * m, offsetX: g.shadow.offsetX * m, offsetY: g.shadow.offsetY * m },
+    background: { ...g.background, padX: g.background.padX * m, padY: g.background.padY * m, radius: g.background.radius * m }
+  }
 }
 
 /** Tamaño del lienzo de la capa (cuadro + margen), en px del proyecto. */
@@ -85,6 +103,7 @@ export function defaultGenerator(kind: GeneratedKind, s: ProjectSettings): Gener
       color: '#ffffff',
       stroke: { ...DEFAULT_STROKE },
       shadow: { ...DEFAULT_SHADOW },
+      background: { ...DEFAULT_TEXT_BG },
       autoFit: false,
       boxWidth: Math.round(s.width * 0.6),
       boxHeight: Math.round(fontSize * lineHeight * 1.25)
