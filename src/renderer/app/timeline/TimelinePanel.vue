@@ -246,6 +246,14 @@ function trimClipLive(proj: NonNullable<typeof p.value>, id: string, edge: 'star
   trimClip(proj, id, edge, t)
 }
 
+// Rueda del ratón pulsada: panear sin importar la herramienta activa ni lo que haya bajo el cursor.
+function onMiddleDown(e: PointerEvent): void {
+  if (e.button !== 1) return
+  e.preventDefault()
+  e.stopPropagation()
+  startPan(e)
+}
+
 function startPan(e: PointerEvent): void {
   const el = scroller.value
   if (!el) return
@@ -690,7 +698,7 @@ function clipsOf(t: Track): Clip[] {
     </template>
 
     <div v-if="p" class="tl" data-testid="timeline">
-      <div ref="scroller" class="scroller" :class="`tool-${tl.tool}`" @wheel="onWheel" @dragover="onDragOver" @dragleave="dropPreview = null; dropTarget = null" @drop="onDrop">
+      <div ref="scroller" class="scroller" :class="`tool-${tl.tool}`" @wheel="onWheel" @pointerdown.capture="onMiddleDown" @auxclick.prevent @dragover="onDragOver" @dragleave="dropPreview = null; dropTarget = null" @drop="onDrop">
         <div class="content" :style="{ width: HEADER_W + contentW + 'px', height: Math.max(totalH, 1) + 'px' }">
           <div class="ruler-row">
             <div class="corner mono" data-testid="timecode">{{ tc(tl.playhead) }}</div>
