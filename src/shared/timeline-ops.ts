@@ -6,6 +6,9 @@
 import type { Clip, MediaItem, Project, Track, Transition } from './project-schema'
 import { GENERATED_DEFAULT_DURATION, defaultGenerator, generatorTitle, isGeneratedKind, type GeneratedKind } from './generated'
 import { lockedEdges, maxTransitionDuration, minClipDuration, transitionRange, transitionsOfClip } from './transition-model'
+import { clipDuration, clipEnd, cutHead, cutTail, holdSpans, sourceTimeAt } from './clip-time'
+
+export { clipDuration, clipEnd }
 
 export const EPS = 1e-6
 
@@ -14,8 +17,6 @@ export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 export type IdGen = (prefix: string) => string
 export type PlaceMode = 'overwrite' | 'insert'
 
-export const clipDuration = (c: Clip): number => (c.out - c.in) / (c.speed || 1)
-export const clipEnd = (c: Clip): number => c.start + clipDuration(c)
 
 export function frameDuration(p: Project): number {
   return p.settings.fps.den / p.settings.fps.num
@@ -81,6 +82,7 @@ export function makeClip(p: Project, m: MediaItem, trackId: string, start: numbe
     },
     audio: { volume: 1, muted: false, fadeIn: 0, fadeOut: 0 },
     fade: { in: 0, out: 0 },
+    holds: [],
     keyframes: {}
   }
 }
@@ -109,14 +111,14 @@ export function clearRange(p: Project, trackId: string, s: number, e: number, ne
       // El nuevo rango cae dentro del clip: se divide en dos.
       const right: Clip = clone(c)
       right.id = newId('c_')
+      cutHead(right, e - cs)
       right.start = e
-      right.in = c.in + (e - cs)
-      c.out = c.in + (s - cs)
+      cutTail(c, s - cs)
       added.push(right)
     } else if (cs < s - EPS) {
-      c.out = c.in + (s - cs)
+      cutTail(c, s - cs)
     } else {
-      c.in += e - cs
+      cutHead(c, e - cs)
       c.start = e
     }
   }
@@ -179,9 +181,9 @@ export function splitClip(p: Project, clipId: string, t: number, newId: IdGen): 
   }
   const right: Clip = clone(c)
   right.id = newId('c_')
+  cutHead(right, t - c.start) // una pausa cortada por la mitad se reparte entre los dos fragmentos
   right.start = t
-  right.in = c.in + (t - c.start)
-  c.out = right.in
+  cutTail(c, t - c.start)
   right.audio.fadeIn = 0
   c.audio.fadeOut = 0
   if (right.fade) {
@@ -207,17 +209,20 @@ export function trimClip(p: Project, clipId: string, edge: 'start' | 'end', time
   const siblings = trackClips(p, c.trackId).filter((x) => x.id !== c.id)
   const prevEnd = siblings.filter((x) => clipEnd(x) <= c.start + EPS).reduce((a, x) => Math.max(a, clipEnd(x)), 0)
   const nextStart = siblings.filter((x) => x.start >= clipEnd(c) - EPS).reduce((a, x) => Math.min(a, x.start), Infinity)
+  const speed = c.speed || 1
   if (edge === 'start') {
-    const min = Math.max(prevEnd, c.start - c.in)
+    const min = Math.max(prevEnd, c.start - c.in / speed)
     const max = clipEnd(c) - minDur
     const s = Math.min(max, Math.max(min, time))
-    c.in += s - c.start
+    if (s >= c.start) cutHead(c, s - c.start)
+    else c.in -= (c.start - s) * speed // alargar hacia atrás: el medio fuente que sobraba
     c.start = s
     return s
   }
-  const max = Math.min(nextStart, c.start + (limit - c.in))
+  // Tope: lo que queda de medio fuente tras `out` (las pausas no consumen medio)
+  const max = Math.min(nextStart, clipEnd(c) + (limit - c.out) / speed)
   const e = Math.max(c.start + minDur, Math.min(max, time))
-  c.out = c.in + (e - c.start)
+  cutTail(c, e - c.start)
   return e
 }
 
@@ -312,10 +317,10 @@ export function trimToPlayhead(p: Project, ids: string[], edge: 'start' | 'end',
     const end = clipEnd(c)
     if (edge === 'start') {
       const cut = t - c.start
-      c.in += cut
+      cutHead(c, cut)
       for (const o of p.clips) if (o.trackId === c.trackId && o.id !== c.id && o.start >= end - EPS) o.start -= cut
     } else {
-      c.out = c.in + (t - c.start)
+      cutTail(c, t - c.start)
       const cut = end - t
       for (const o of p.clips) if (o.trackId === c.trackId && o.id !== c.id && o.start >= end - EPS) o.start -= cut
     }
@@ -538,4 +543,77 @@ export function normalizeTransitions(p: Project): void {
     if (a && b) return Math.abs(clipEnd(a) - b.start - t.duration) < fd / 2 && t.duration <= Math.min(clipDuration(a), clipDuration(b)) + EPS
     return t.duration <= clipDuration((a ?? b) as Clip) + EPS
   })
+}
+
+// ───────── Pausas (congelados) ─────────
+
+export type HoldResult = { ok: true; id: string } | { ok: false; error: string }
+
+/** Desplaza los clips de la pista que empiezan después de `c` (la pausa alarga o acorta a `c`). */
+function shiftAfter(p: Project, c: Clip, delta: number): void {
+  if (Math.abs(delta) < EPS) return
+  for (const o of p.clips) if (o.trackId === c.trackId && o.id !== c.id && o.start > c.start + EPS) o.start = Math.max(0, o.start + delta)
+}
+
+/** ¿Se puede poner una pausa en `t`? Devuelve el motivo si no (fuera del clip, dentro de una transición o de otra pausa). */
+function holdPlacementError(p: Project, c: Clip, t: number): string | null {
+  const fd = frameDuration(p)
+  if (t < c.start - EPS || t >= clipEnd(c) - fd / 2) return 'La posición debe estar dentro del clip.'
+  for (const tr of transitionsOfClip(p, c.id)) {
+    const r = transitionRange(p, tr)
+    if (r && t > r.start - fd / 2 && t < r.end + fd / 2) return 'No se puede pausar dentro de una transición.'
+  }
+  if (holdSpans(c).some((s) => t >= s.start - fd / 2 && t <= s.end + fd / 2)) return 'Ya hay una pausa en ese punto.'
+  return null
+}
+
+/**
+ * Agrega una pausa de `duration` s en el instante `t` de la línea de tiempo. El clip se alarga y los clips que lo siguen
+ * en su pista se desplazan para dejarle sitio; el resto de pistas no se toca (por eso una avanza mientras otra se detiene).
+ */
+export function addHold(p: Project, clipId: string, t: number, duration: number, newId: IdGen): HoldResult {
+  const c = p.clips.find((x) => x.id === clipId)
+  if (!c) return { ok: false, error: 'No se encontró el clip.' }
+  const time = quantize(p, t)
+  const err = holdPlacementError(p, c, time)
+  if (err) return { ok: false, error: err }
+  const d = Math.max(frameDuration(p), quantize(p, duration))
+  const hold = { id: newId('h_'), at: sourceTimeAt(c, time), duration: d }
+  c.holds = [...(c.holds ?? []), hold].sort((a, b) => a.at - b.at)
+  shiftAfter(p, c, d)
+  return { ok: true, id: hold.id }
+}
+
+/** Cambia cuánto dura una pausa; los clips siguientes se desplazan la diferencia. Devuelve la duración aplicada. */
+export function setHoldDuration(p: Project, clipId: string, holdId: string, duration: number): number | null {
+  const c = p.clips.find((x) => x.id === clipId)
+  const h = c?.holds?.find((x) => x.id === holdId)
+  if (!c || !h) return null
+  const d = Math.max(frameDuration(p), quantize(p, duration))
+  const delta = d - h.duration
+  h.duration = d
+  shiftAfter(p, c, delta)
+  return d
+}
+
+/** Mueve una pausa a otro instante de la línea de tiempo del mismo clip (su duración y el largo del clip no cambian). */
+export function setHoldTime(p: Project, clipId: string, holdId: string, t: number): number | null {
+  const c = p.clips.find((x) => x.id === clipId)
+  const h = c?.holds?.find((x) => x.id === holdId)
+  if (!c || !h) return null
+  const rest: Clip = { ...c, holds: (c.holds ?? []).filter((x) => x.id !== holdId) }
+  const time = quantize(p, t)
+  if (holdPlacementError(p, rest, time)) return null
+  h.at = sourceTimeAt(rest, time)
+  c.holds = [...(c.holds ?? [])].sort((a, b) => a.at - b.at)
+  return time
+}
+
+/** Quita una pausa; el clip se acorta y los siguientes de su pista se acercan. */
+export function removeHold(p: Project, clipId: string, holdId: string): void {
+  const c = p.clips.find((x) => x.id === clipId)
+  const h = c?.holds?.find((x) => x.id === holdId)
+  if (!c || !h) return
+  c.holds = (c.holds ?? []).filter((x) => x.id !== holdId)
+  shiftAfter(p, c, -h.duration)
 }

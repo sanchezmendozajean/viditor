@@ -138,6 +138,13 @@ export interface ViditorApi {
     autosave(project: Project): Promise<IpcResult<{ savedAt: number }>>
     close(): Promise<void>
   }
+  /** Portapapeles del sistema (el renderer no tiene permiso directo). */
+  clipboard: {
+    writeText(text: string): void
+    readText(): Promise<string>
+    /** Guarda como PNG, en la carpeta `media/` del proyecto, la imagen del portapapeles (p. ej. una captura de pantalla). Devuelve su ruta absoluta. */
+    saveImage(): Promise<IpcResult<{ path: string }>>
+  }
   media: {
     plan(paths: string[]): Promise<IpcResult<ImportPlan>>
     import(req: ImportRequest): Promise<IpcResult<ImportResult>>
@@ -251,6 +258,9 @@ export const IPC = {
   mediaWaveform: 'media:waveform',
   mediaProxyReady: 'media:proxy-ready',
   mediaReveal: 'media:reveal',
+  clipboardWrite: 'clipboard:write',
+  clipboardRead: 'clipboard:read',
+  clipboardSaveImage: 'clipboard:save-image',
   mediaRelink: 'media:relink',
   mediaDeleteFile: 'media:delete-file',
   mediaRenameFile: 'media:rename-file',

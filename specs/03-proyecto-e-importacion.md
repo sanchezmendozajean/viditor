@@ -91,6 +91,9 @@ JSON legible, con `formatVersion` para migraciones. Rutas de medios **relativas 
         "crop": { "left": 0, "top": 0, "right": 0, "bottom": 0 }   // px del fuente
       },
       "audio": { "volume": 1.0, "muted": false, "fadeIn": 0, "fadeOut": 0 },
+      "holds": [             // pausas (congelados); cada una alarga el clip su duración
+        { "id": "h_01HF...", "at": 4.0, "duration": 2.0 }   // at = instante del MEDIO FUENTE (s)
+      ],
       "keyframes": {}        // reservado para fase 6
     }
   ],

@@ -3,7 +3,7 @@ import { open, type FileHandle } from 'node:fs/promises'
 import { clipGainWithTransitions, trackGain } from '@shared/render-model'
 import type { AudioMode } from '@shared/transition-model'
 import type { Clip, MediaItem, Project } from '@shared/project-schema'
-import { clipEnd } from '@shared/timeline-ops'
+import { clipEnd, playSegments } from '@shared/clip-time'
 import { isGeneratedKind } from '@shared/generated'
 import { resolveBinary } from './paths'
 
@@ -71,6 +71,7 @@ export async function mixAudio(input: MixInput): Promise<boolean> {
   return true
 }
 
+/** Un clip con pausas suena por tramos: en cada pausa no hay nada que decodificar (silencio). */
 async function mixClip(
   ffmpeg: string,
   fh: FileHandle,
@@ -80,14 +81,32 @@ async function mixClip(
   totalSamples: number,
   modeOf: (ref: string) => AudioMode | undefined
 ): Promise<void> {
-  const { project: p, start, end } = input
+  const speed = clip.speed || 1
+  for (const seg of playSegments(clip)) {
+    const t0 = Math.max(seg.t0, input.start)
+    const t1 = Math.min(seg.t1, input.end)
+    if (t1 <= t0) continue
+    await mixRange(ffmpeg, fh, input, clip, media, totalSamples, modeOf, t0, t1, seg.src0 + (t0 - seg.t0) * speed)
+  }
+}
+
+/** Mezcla el tramo [t0, t1) de la línea de tiempo, que en el medio empieza en `srcStart`. */
+async function mixRange(
+  ffmpeg: string,
+  fh: FileHandle,
+  input: MixInput,
+  clip: Clip,
+  media: MediaItem,
+  totalSamples: number,
+  modeOf: (ref: string) => AudioMode | undefined,
+  t0: number,
+  t1: number,
+  srcStart: number
+): Promise<void> {
+  const { project: p, start } = input
   const track = p.tracks.find((t) => t.id === clip.trackId)
   if (!track) return
   const speed = clip.speed || 1
-  const t0 = Math.max(clip.start, start)
-  const t1 = Math.min(clipEnd(clip), end)
-  if (t1 <= t0) return
-  const srcStart = clip.in + (t0 - clip.start) * speed
   const srcLen = (t1 - t0) * speed
   const args = ['-v', 'error', '-ss', srcStart.toFixed(6), '-t', srcLen.toFixed(6), '-i', input.resolvePath(media), '-vn', '-ac', '2', '-ar', String(MIX_SAMPLE_RATE)]
   if (speed !== 1) args.push('-af', `atempo=${speed}`)

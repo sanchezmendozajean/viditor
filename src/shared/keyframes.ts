@@ -4,6 +4,9 @@
  * El tiempo `t` de cada fotograma está en segundos del medio fuente (ver `keyframeSchema`).
  */
 import type { Clip, Keyframe } from './project-schema'
+import { sourceTimeAt, timelineTimeOf } from './clip-time'
+
+export { sourceTimeAt, timelineTimeOf }
 
 export type KeyProp = 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation' | 'opacity' | 'volume'
 
@@ -19,12 +22,6 @@ export function getProp(clip: Clip, prop: KeyProp): number {
 export function setProp(clip: Clip, prop: KeyProp, value: number): void {
   if (prop === 'volume') clip.audio.volume = value
   else clip.transform[prop] = value
-}
-
-/** Tiempo de fuente que corresponde al instante `t` de la línea de tiempo (acotado al clip). */
-export function sourceTimeAt(clip: Clip, t: number): number {
-  const s = clip.in + (t - clip.start) * clip.speed
-  return Math.min(clip.out, Math.max(clip.in, s))
 }
 
 /** Valor interpolado de una lista ordenada de fotogramas en el tiempo de fuente `s`. */
@@ -118,9 +115,6 @@ export function keyTimes(clip: Clip, props: readonly KeyProp[] = KEY_PROPS): num
   for (const p of props) for (const k of clip.keyframes[p] ?? []) if (!out.some((x) => Math.abs(x - k.t) < KEY_EPS)) out.push(k.t)
   return out.sort((a, b) => a - b)
 }
-
-/** Instante de la línea de tiempo de un tiempo de fuente. */
-export const timelineTimeOf = (clip: Clip, s: number): number => clip.start + (s - clip.in) / clip.speed
 
 /**
  * Edición con animación: aplica `fn` al clip viendo los valores del instante `t`; lo que cambie en una propiedad

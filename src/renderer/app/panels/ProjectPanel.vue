@@ -65,10 +65,19 @@ async function addGenerated(kind: GeneratedKind): Promise<void> {
   if (!where) return
   if (!tl.addGenerated(kind, where, currentBin.value)) ui.showError('No se pudo insertar: no hay una pista de video disponible (desbloquéala o selecciona un clip).')
 }
+/** Guarda la imagen del portapapeles (p. ej. una captura) como archivo del proyecto y la agrega a los recursos. */
+async function importClipboardImage(): Promise<void> {
+  const r = await window.viditor.clipboard.saveImage()
+  if (!r.ok) return ui.showError(r.error)
+  const added = await project.importPaths([r.value.path])
+  if (added.length) selected.value = added.map((m) => m.id)
+}
 function onAddMenu(e: MouseEvent): void {
   ui.openMenu(e, [
     { label: 'Texto', icon: 'text', action: () => void addGenerated('text') },
-    { label: 'Rectángulo', icon: 'rectangle', action: () => void addGenerated('shape') }
+    { label: 'Rectángulo', icon: 'rectangle', action: () => void addGenerated('shape') },
+    { label: '', separator: true },
+    { label: 'Imagen desde el portapapeles', icon: 'image', action: () => void importClipboardImage() }
   ])
 }
 
@@ -230,6 +239,7 @@ function onDrop(e: DragEvent): void {
         <button class="icon-btn" title="Importar (Ctrl+I)" data-testid="import-btn" @click="project.importWithDialog()"><Icon name="download" :size="14" /></button>
         <button class="icon-btn" title="Agregar texto o forma" data-testid="add-generated-btn" @click.stop="onAddMenu"><Icon name="plus" :size="14" /></button>
       </div>
+      <div class="scroll">
       <div v-if="breadcrumb.length" class="crumbs">
         <a @click="currentBin = null">Raíz</a>
         <template v-for="c in breadcrumb" :key="c.id ?? 'root'"> / <a @click="currentBin = c.id">{{ c.name }}</a></template>
@@ -286,15 +296,18 @@ function onDrop(e: DragEvent): void {
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
   </Panel>
 </template>
 
 <style scoped>
-.wrap { min-height: 100%; display: flex; flex-direction: column; user-select: none; }
+/* La barra de filtros queda fuera del scroll: solo `.scroll` se desplaza, y su barra no llega hasta la barra de filtros */
+.wrap { position: absolute; inset: 0; display: flex; flex-direction: column; user-select: none; }
 .wrap input { user-select: text; }
 .wrap.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
-.bar { display: flex; gap: 2px; padding: 4px; align-items: center; }
+.scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.bar { flex: none; display: flex; gap: 2px; padding: 4px; align-items: center; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
 .search { flex: 1; display: flex; align-items: center; gap: 4px; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius); padding-left: 6px; }
 .search input { flex: 1; min-width: 0; background: none; border: 0; padding: 3px 4px; font-size: 11px; }
 .icon-btn.on { color: var(--accent); }

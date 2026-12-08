@@ -1,5 +1,6 @@
 import { activeClipsAt, buildFrame, type DrawOp, type Frame, type TransitionOp } from '@shared/render-model'
 import type { Clip, Project, Track } from '@shared/project-schema'
+import { isHeld, sourceTimeAt } from '@shared/clip-time'
 import { clipEnd, frameDuration } from '@shared/timeline-ops'
 import { useProjectStore } from '@/stores/project'
 import { useTimelineStore } from '@/stores/timeline'
@@ -314,7 +315,13 @@ export class Engine {
     const e = this.entryFor(clip)
     if (!e || !(e.el instanceof HTMLVideoElement)) return
     const el = e.el
-    const desired = clip.in + (t - clip.start) * clip.speed
+    const desired = sourceTimeAt(clip, t)
+    // En una pausa el video se queda quieto en su fotograma (el audio ya calla por la ganancia); al terminar vuelve a reproducirse.
+    if (isHeld(clip, t)) {
+      if (!el.paused) el.pause()
+      if (!el.seeking && Math.abs(el.currentTime - desired) > 0.02) el.currentTime = desired
+      return
+    }
     const seekAhead = (): void => {
       const started = performance.now()
       el.addEventListener(

@@ -131,6 +131,14 @@ export type Generator = z.infer<typeof generatorSchema>
 export type TextGenerator = z.infer<typeof textGeneratorSchema>
 export type RectGenerator = z.infer<typeof rectGeneratorSchema>
 
+/**
+ * Pausa (congelado) de un clip: la imagen queda quieta en el instante `at` del MEDIO FUENTE (s) durante `duration` s
+ * de línea de tiempo, con el audio en silencio, y luego el clip continúa. Alarga el clip (ver `clip-time.ts`).
+ * Como `at` está en tiempo de fuente, recortar o dividir el clip no mueve la pausa respecto al contenido.
+ */
+export const holdSchema = z.object({ id: z.string(), at: z.number().min(0), duration: z.number().positive() })
+export type Hold = z.infer<typeof holdSchema>
+
 export const clipSchema = z.object({
   id: z.string(),
   mediaId: z.string(),
@@ -178,6 +186,8 @@ export const clipSchema = z.object({
    * Es un parámetro aparte de `transform.opacity` (se multiplica con ella). 0 = sin desvanecimiento.
    */
   fade: z.object({ in: z.number().min(0).default(0), out: z.number().min(0).default(0) }).default({ in: 0, out: 0 }),
+  /** Pausas del clip, ordenadas por `at`. Cada una alarga el clip su `duration`. */
+  holds: z.array(holdSchema).default([]),
   /** Animación por propiedad (`x`, `y`, `scaleX`, `scaleY`, `rotation`, `opacity`, `volume`); ver `keyframes.ts` */
   keyframes: z.record(z.string(), z.array(keyframeSchema)).default({}),
   /** Solo en clips de texto/forma: qué se dibuja. Posición, escala, rotación y opacidad usan `transform`. */

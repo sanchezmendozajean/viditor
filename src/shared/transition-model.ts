@@ -5,8 +5,7 @@
  */
 import type { Clip, Project, Transition } from './project-schema'
 
-const clipEnd = (c: Clip): number => c.start + (c.out - c.in) / (c.speed || 1)
-const clipDur = (c: Clip): number => (c.out - c.in) / (c.speed || 1)
+import { clipDuration as clipDur, clipEnd } from './clip-time'
 export const frameDur = (p: Project): number => p.settings.fps.den / p.settings.fps.num
 
 export interface TransitionRange {

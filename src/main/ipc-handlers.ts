@@ -2,7 +2,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { sanitizeFileName, toPosix } from './services/paths'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, clipboard, dialog, nativeImage, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { ZodError } from 'zod'
 import { IPC, type BackgroundTask, type ImportRequest, type PreviewWindowRequest, type IpcResult, type NewProjectRequest, type Waveform } from '@shared/ipc'
 import { projectSchema, settingsSchema, type Project } from '@shared/project-schema'
@@ -40,6 +40,20 @@ async function guard<T>(fn: () => Promise<T>): Promise<IpcResult<T>> {
 
 function windowOf(e: IpcMainInvokeEvent | Electron.IpcMainEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(e.sender)
+}
+
+/** Imagen del portapapeles como PNG (otros formatos de imagen se convierten); null si no hay ninguna. */
+async function clipboardPng(): Promise<Buffer | null> {
+  for (const item of await clipboard.read()) {
+    const type = item.types.includes('image/png') ? 'image/png' : item.types.find((t) => t.startsWith('image/'))
+    if (!type) continue
+    const blob = (await item.getType(type)) as Blob // un tipo image/* siempre es un Blob
+    const buf = Buffer.from(await blob.arrayBuffer())
+    if (type === 'image/png') return buf
+    const img = nativeImage.createFromBuffer(buf)
+    if (!img.isEmpty()) return img.toPNG()
+  }
+  return null
 }
 
 export function registerIpc(projects: ProjectService, registry: TransitionRegistry, exporter: ExportService, prefs: PrefsService, pendingFile: { take(): string | null }): void {
@@ -255,6 +269,27 @@ export function registerIpc(projects: ProjectService, registry: TransitionRegist
     if (dir && existsSync(dir)) void shell.openPath(dir)
   })
 
+  ipcMain.on(IPC.clipboardWrite, (_e, text: unknown) => {
+    if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text)
+  })
+  ipcMain.handle(IPC.clipboardRead, async () => (await clipboard.readText()).slice(0, 1_000_000))
+  ipcMain.handle(IPC.clipboardSaveImage, () =>
+    guard(async () => {
+      const dir = projects.dir
+      if (!dir) throw new Error('No hay un proyecto abierto.')
+      const png = await clipboardPng()
+      if (!png) throw new Error('El portapapeles no contiene una imagen. Copia una imagen o toma una captura de pantalla e inténtalo de nuevo.')
+      const mediaDir = join(dir, 'media')
+      await mkdir(mediaDir, { recursive: true })
+      const d = new Date()
+      const p2 = (n: number): string => String(n).padStart(2, '0')
+      const base = `Captura ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`
+      let file = join(mediaDir, `${base}.png`)
+      for (let n = 2; existsSync(file); n++) file = join(mediaDir, `${base} (${n}).png`)
+      await writeFile(file, png)
+      return { path: file }
+    })
+  )
   ipcMain.on(IPC.mediaReveal, (_e, path: string) => {
     const dir = projects.dir
     if (!dir) return

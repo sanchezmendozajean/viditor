@@ -15,6 +15,7 @@ import DeleteMediaDialog from './dialogs/DeleteMediaDialog.vue'
 import PasteDialog from './dialogs/PasteDialog.vue'
 import CloseConfirmDialog from './dialogs/CloseConfirmDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import HoldsWindow from './panels/HoldsWindow.vue'
 import { handleKey } from './commands'
 import CommandPalette from './dialogs/CommandPalette.vue'
 import PreferencesDialog from './dialogs/PreferencesDialog.vue'
@@ -92,6 +93,7 @@ watch(
     <CloseConfirmDialog v-if="ui.closeAsk" />
     <CommandPalette v-if="ui.paletteOpen" />
     <PreferencesDialog v-if="ui.prefsOpen" />
+    <HoldsWindow v-if="ui.holdsOpen && project.isOpen" />
     <ContextMenu />
     <div v-if="ui.toast" class="toast" :class="ui.toast.kind" role="alert" data-testid="toast" @click="ui.toast = null">{{ ui.toast.text }}</div>
   </div>

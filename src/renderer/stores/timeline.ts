@@ -17,6 +17,7 @@ import {
   valueAtSource,
   type KeyProp
 } from '@shared/keyframes'
+import { applyProperties, parseProperties, serializeProperties } from '@shared/clip-properties'
 import * as ops from '@shared/timeline-ops'
 import { clipEnd, clone } from '@shared/timeline-ops'
 import { transitionRange } from '@shared/transition-model'
@@ -29,6 +30,9 @@ export type Tool = 'select' | 'razor' | 'hand'
 const newId: ops.IdGen = (prefix) => prefix + ulid()
 
 type Slice = Pick<Project, 'tracks' | 'clips' | 'transitions' | 'markers'>
+
+/** Duración de una pausa recién agregada (s) */
+export const DEFAULT_HOLD_SECONDS = 1
 
 export const MIN_ZOOM = 4
 export const MAX_ZOOM = 1200
@@ -539,6 +543,64 @@ export const useTimelineStore = defineStore('timeline', {
         s.audio.muted = true
         proj.clips.push(audio)
       })
+    },
+
+    // ───── Copiar / pegar propiedades ─────
+
+    /** Copia al portapapeles del sistema, como JSON, las propiedades transferibles del clip (ver `clip-properties.ts`). */
+    copyProperties(clipId: string): void {
+      const c = this.project?.clips.find((x) => x.id === clipId)
+      if (!c) return
+      window.viditor.clipboard.writeText(serializeProperties(c))
+      useUiStore().showInfo('Propiedades copiadas. Usa «Pegar propiedades» en otro clip.')
+    },
+    /** Pega las propiedades del portapapeles en los clips dados (los de pistas bloqueadas se saltan). */
+    async pasteProperties(ids: string[]): Promise<void> {
+      const ui = useUiStore()
+      const data = parseProperties(await window.viditor.clipboard.readText())
+      if (!data) return ui.showError('El portapapeles no contiene propiedades de clip. Usa antes «Copiar propiedades».')
+      const targets = ids.filter((id) => {
+        const c = this.project?.clips.find((x) => x.id === id)
+        return c && !this.isLocked(c.trackId)
+      })
+      if (!targets.length) return
+      this.run('Pegar propiedades', (p) => {
+        for (const c of p.clips) if (targets.includes(c.id)) applyProperties(c, data)
+      })
+      ui.showInfo(targets.length === 1 ? 'Propiedades pegadas.' : `Propiedades pegadas en ${targets.length} clips.`)
+    },
+
+    // ───── Pausas (congelados) ─────
+
+    /**
+     * Agrega una pausa al clip en el instante `t` (por defecto, el cabezal). El clip se alarga y empuja a los siguientes de su
+     * pista. Devuelve el id de la pausa, o null (con un aviso) si no se pudo.
+     */
+    addHold(clipId: string, t?: number, duration = DEFAULT_HOLD_SECONDS): string | null {
+      const clip = this.project?.clips.find((c) => c.id === clipId)
+      if (!clip || this.isLocked(clip.trackId)) return null
+      const res = this.run('Agregar pausa', (p) => ops.addHold(p, clipId, t ?? this.playhead, duration, newId))
+      if (!res || !res.ok) {
+        useUiStore().showError(res && !res.ok ? res.error : 'No se pudo agregar la pausa.')
+        return null
+      }
+      return res.id
+    },
+    removeHold(clipId: string, holdId: string): void {
+      this.run('Quitar pausa', (p) => ops.removeHold(p, clipId, holdId))
+    },
+    /** Cambio discreto de la duración de una pausa (campo numérico). */
+    setHoldDuration(clipId: string, holdId: string, d: number): void {
+      this.run('Cambiar duración de la pausa', (p) => ops.setHoldDuration(p, clipId, holdId, d))
+    },
+    /** Cambio discreto de la posición de una pausa; avisa si cae donde no cabe (otra pausa, una transición). */
+    setHoldTime(clipId: string, holdId: string, t: number): void {
+      const res = this.run('Mover pausa', (p) => ops.setHoldTime(p, clipId, holdId, t))
+      if (res === null) useUiStore().showError('La pausa no puede ir ahí: debe quedar dentro del clip, fuera de transiciones y de otras pausas.')
+    },
+    /** Cambio en vivo durante un arrastre: no entra al historial hasta `commit`. */
+    liveEdit(fn: (p: Project) => void): void {
+      useProjectStore().mutate(fn)
     },
 
     // ───── Pistas ─────

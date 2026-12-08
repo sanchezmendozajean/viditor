@@ -22,6 +22,10 @@ Si el nombre ya existe en `media/`, se agrega un sufijo: `clip (2).mp4`, `clip (
 
 Las carpetas se importan recursivamente y crean una **bandeja** con su nombre en el panel Proyecto.
 
+## Imagen desde el portapapeles
+
+Si acabas de tomar una captura de pantalla (o copiaste una imagen), no necesitas guardarla desde otro programa: en el panel Recursos pulsa **+** › **Imagen desde el portapapeles**. Viditor guarda la imagen como PNG en la carpeta `media/` del proyecto, con el nombre `Captura AAAA-MM-DD HH-MM-SS.png`, y la agrega a los recursos ya seleccionada. Si el portapapeles no tiene una imagen, te avisa.
+
 ## Revincular medios faltantes
 
 Si un archivo ya no está en su sitio, el medio aparece con una alerta roja. Pulsa **Revincular…**, elige el archivo y Viditor revinculará también los demás faltantes que estén en esa carpeta. Más detalles en [Solución de problemas](/guia/solucion-de-problemas).

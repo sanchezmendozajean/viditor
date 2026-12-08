@@ -39,6 +39,11 @@ const api: ViditorApi = {
     autosave: (project) => ipcRenderer.invoke(IPC.projectAutosave, project),
     close: () => ipcRenderer.invoke(IPC.projectClose)
   },
+  clipboard: {
+    writeText: (text) => ipcRenderer.send(IPC.clipboardWrite, text),
+    readText: () => ipcRenderer.invoke(IPC.clipboardRead),
+    saveImage: () => ipcRenderer.invoke(IPC.clipboardSaveImage)
+  },
   media: {
     plan: (paths) => ipcRenderer.invoke(IPC.mediaPlan, paths),
     import: (req) => ipcRenderer.invoke(IPC.mediaImport, req),

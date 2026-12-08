@@ -6,7 +6,7 @@
 import type { Clip, Generator, MediaItem, Project, ProjectSettings, Track } from './project-schema'
 import { contentSize, effectPad } from './generated'
 import { resolveClip, valueAt } from './keyframes'
-import { clipEnd } from './timeline-ops'
+import { clipEnd, isHeld, sourceTimeAt } from './clip-time'
 import { transitionAt, transitionAudioFactor, transitionTiming, type AudioMode } from './transition-model'
 
 /** Matriz afín: x = a·u + c·v + e ; y = b·u + d·v + f, con (u,v) ∈ [0,1]² sobre el cuadro del clip. */
@@ -234,7 +234,7 @@ function drawOpFor(p: Project, source: Clip, media: MediaItem, t: number): DrawO
     clipId: clip.id,
     mediaId: media.id,
     kind: media.kind === 'video' ? 'video' : 'image',
-    sourceTime: clip.in + (t - clip.start) * clip.speed,
+    sourceTime: sourceTimeAt(clip, t),
     generator: clip.generator,
     matrix,
     uv: [clip.transform.flipH ? u1 : u0, clip.transform.flipV ? v1 : v0, clip.transform.flipH ? u0 : u1, clip.transform.flipV ? v0 : v1],
@@ -308,7 +308,7 @@ export const gainToDb = (g: number): number => (g <= 1e-5 ? -Infinity : 20 * Mat
 
 /** Ganancia propia del clip en `t`: volumen × fundido de entrada × fundido de salida (0 si está silenciado). */
 export function clipGainAt(clip: Clip, t: number): number {
-  if (clip.audio.muted || !clip.enabled) return 0
+  if (clip.audio.muted || !clip.enabled || isHeld(clip, t)) return 0 // en una pausa el audio calla
   const dur = clipEnd(clip) - clip.start
   const local = t - clip.start
   let g = valueAt(clip, 'volume', t)

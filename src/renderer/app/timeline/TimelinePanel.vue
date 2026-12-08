@@ -512,11 +512,21 @@ function clipMenu(e: MouseEvent, clip: Clip): void {
   const m = mediaMap.value.get(clip.mediaId)
   const locked = tl.isLocked(clip.trackId)
   const canSplit = t > clip.start && t < clipEnd(clip)
+  const canHold = m?.kind === 'video' || m?.kind === 'audio' // una pausa solo tiene sentido en medios que avanzan
   const items: MenuEntry[] = [
     { label: 'Copiar', icon: 'copy', shortcut: 'Ctrl+C', action: () => void tl.copySelection() },
     { label: 'Pegar…', icon: 'paste', shortcut: 'Ctrl+V', disabled: !tl.clipboard.length, action: () => void pasteWithDialog() },
     { separator: true, label: '' },
     { label: 'Dividir', shortcut: 'Ctrl+K', disabled: locked || !canSplit, action: () => tl.splitAt(clip.id, t) },
+    {
+      label: 'Agrega una pausa aquí',
+      icon: 'pause',
+      disabled: locked || !canHold || !canSplit,
+      action: () => {
+        tl.select([clip.id])
+        if (tl.addHold(clip.id, t)) ui.holdsOpen = true
+      }
+    },
     { label: 'Eliminar', shortcut: 'Supr', disabled: locked, action: () => tl.deleteSelection(false) },
     { label: 'Eliminar y cerrar hueco', shortcut: 'Mayús+Supr', disabled: locked, action: () => tl.deleteSelection(true) },
     { separator: true, label: '' },
@@ -530,6 +540,13 @@ function clipMenu(e: MouseEvent, clip: Clip): void {
     { separator: true, label: '' },
     { label: clip.enabled ? 'Deshabilitar' : 'Habilitar', shortcut: 'Mayús+E', disabled: locked, action: () => tl.toggleEnabled() },
     { separator: true, label: '' },
+    { label: 'Copiar propiedades', icon: 'copy', action: () => tl.copyProperties(clip.id) },
+    {
+      label: 'Pegar propiedades',
+      icon: 'paste',
+      disabled: locked,
+      action: () => void tl.pasteProperties(tl.selection.includes(clip.id) ? tl.editableSelection() : [clip.id])
+    },
     { label: 'Restablecer transformación', disabled: locked, action: () => tl.resetTransform() },
     ...(project.missing.includes(clip.mediaId) ? [{ label: 'Revincular medio…', action: () => void project.relink(clip.mediaId) }] : []),
     { label: 'Mostrar en el explorador', disabled: !m || isGeneratedKind(m.kind), action: () => m && window.viditor.media.reveal(m.path) },

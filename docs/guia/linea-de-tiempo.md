@@ -24,8 +24,30 @@ La línea de tiempo muestra las pistas de **video** (arriba) y de **audio** (aba
 | Recortar al cabezal | `Q` (inicio) y `W` (final), con cierre de hueco |
 | Deshabilitar | `Mayús+E` |
 | Separar audio | Clic derecho › *Separar audio* |
+| Copiar y pegar propiedades | Clic derecho en un clip › *Copiar propiedades*; luego, en otro clip (o en varios seleccionados) › *Pegar propiedades* |
 
 Los clips **no pueden solaparse** en una misma pista.
+
+### Copiar propiedades de un clip a otro
+
+*Copiar propiedades* deja en el portapapeles del sistema un **JSON de texto** con cómo se ve y suena el clip: posición, tamaño, escala, rotación, volteo, anclaje, recorte, opacidad, desvanecimientos y audio (volumen, silencio y fundidos). *Pegar propiedades* lo aplica al clip donde hagas clic derecho, o a todos los seleccionados si ese clip está entre ellos.
+
+No se copian la posición ni la duración del clip, el medio, las **pausas**, los fotogramas clave ni el contenido de textos y formas. Si el clip destino tenía animada una propiedad que llega en el JSON, esa animación se quita para que se vea el valor pegado. Como es texto, también puedes guardarlo en un archivo o editarlo a mano: basta con que conserve `"kind": "viditor-clip-properties"` y las propiedades que quieras cambiar.
+
+## Pausar un clip mientras otro avanza
+
+Una **pausa** detiene un clip en un instante: la imagen se queda quieta, el audio de ese clip calla y las demás pistas siguen avanzando. Pasada la pausa, el clip continúa donde se detuvo.
+
+Para crear una:
+
+- Clic derecho sobre el clip, en el punto que quieres detener › *Agrega una pausa aquí*; o
+- Selecciona el clip, coloca el cabezal sobre él y, en el Inspector, abre **Pausas** › *Pausas…* y pulsa *Agregar una pausa en la posición del cabezal*.
+
+Una pausa nueva dura 1 s. La ventana **Pausas** se puede mover dentro de la ventana principal y muestra las pausas del clip seleccionado (al elegir otro clip, cambia la lista). Cada pausa tiene *Desde* (el instante de la línea de tiempo en que se detiene) y *Dura* (cuánto); también puedes ir a ella con el cabezal o quitarla.
+
+Una pausa **alarga el clip** y **empuja hacia la derecha a los clips que lo siguen en su misma pista**; los clips de otras pistas no se mueven. Al quitarla o acortarla, los siguientes vuelven. En la línea de tiempo se ve como una banda rayada con el símbolo de pausa.
+
+Solo los clips de video y de audio admiten pausas, y no pueden ir dentro de una transición ni sobre otra pausa.
 
 ## Pistas
 

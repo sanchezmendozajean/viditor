@@ -49,6 +49,9 @@ export const useUiStore = defineStore('ui', {
     dragMediaId: null as string | null,
     /** Transición arrastrada desde el panel Transiciones (ref) */
     dragTransitionRef: null as string | null,
+    /** Ventana flotante de pausas del clip seleccionado, y su posición (px desde la esquina superior izquierda) */
+    holdsOpen: false,
+    holdsPos: { x: -1, y: -1 },
     contextMenu: null as { x: number; y: number; items: MenuEntry[] } | null
   }),
   actions: {

@@ -8,6 +8,8 @@ import { clipGeometry, gainToDb, keepAnchorOnResize, setCropKeepingContent, type
 import { clipDuration, clipEnd } from '@shared/timeline-ops'
 import { useProjectStore } from '@/stores/project'
 import { useTimelineStore } from '@/stores/timeline'
+import { useUiStore } from '@/stores/ui'
+import { holdTime } from '@shared/clip-time'
 import ScrubNumber from '../components/ScrubNumber.vue'
 import Icon from '../components/Icon.vue'
 import KeyToggle from '../components/KeyToggle.vue'
@@ -15,7 +17,8 @@ import GeneratorInspector from './GeneratorInspector.vue'
 
 const project = useProjectStore()
 const tl = useTimelineStore()
-const open = reactive({ motion: true, opacity: true, timeline: true, audio: true })
+const ui = useUiStore()
+const open = reactive({ motion: true, opacity: true, timeline: true, holds: true, audio: true })
 
 const selected = computed<Clip | undefined>(() => tl.selectedClips[0])
 // Valores vistos en el cabezal: con fotogramas clave el inspector muestra el valor animado de ese instante
@@ -289,6 +292,19 @@ const cropKeys = [
       </div>
     </section>
 
+    <!-- Pausas -->
+    <section v-if="selected && (media?.kind === 'video' || media?.kind === 'audio')">
+      <header @click="open.holds = !open.holds">
+        <Icon :name="open.holds ? 'down' : 'right'" :size="12" /><span class="title">Pausas</span>
+      </header>
+      <div v-if="open.holds" class="grid" data-testid="group-holds">
+        <span class="dim span" data-testid="holds-summary">
+          {{ selected.holds.length ? `${selected.holds.length} ${selected.holds.length === 1 ? 'pausa' : 'pausas'} · ${holdTime(selected).toFixed(2)} s detenido` : 'Sin pausas' }}
+        </span>
+        <button class="btn span holds-btn" data-testid="holds-open" @click="ui.holdsOpen = true"><Icon name="pause" :size="13" />Pausas…</button>
+      </div>
+    </section>
+
     <!-- Audio -->
     <section v-if="!selected?.generator">
       <header @click="open.audio = !open.audio">
@@ -346,4 +362,5 @@ select { width: 100%; font-size: 11px; }
 .fade-on :deep(.val) { color: #ff3dd8; }
 .fade-on :deep(.val:hover) { color: #ff7be8; }
 .span { grid-column: 1 / -1; margin: 0; }
+.holds-btn { display: flex; align-items: center; justify-content: center; gap: 6px; }
 </style>

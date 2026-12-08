@@ -30,9 +30,22 @@ Visual: rectángulo redondeado (2 px) con color por tipo (video violeta-azulado,
 | Recortar a cabezal | **Q** (recorta inicio hasta cabezal) / **W** (recorta fin desde cabezal) con ripple | |
 | Deshabilitar | Shift+E | Se dibuja atenuado y no se renderiza |
 | Velocidad | Reservado (v2) | |
+| Copiar / pegar propiedades | Clic derecho en el clip | JSON en el portapapeles (`src/shared/clip-properties.ts`): transformación, desvanecimientos y audio. Sin pausas, tiempos, fotogramas clave ni datos de texto/forma |
+| Pausa (congelado) | Clic derecho en el clip › **Agrega una pausa aquí**; Inspector › **Pausas…** | Ver «Pausas» |
 
 - Los clips **no pueden solaparse** en una misma pista, excepto en una transición. Al soltar encima de otro clip: modo **sobrescribir** (por defecto) o **insertar** (manteniendo Ctrl), que desplaza lo posterior.
 - Todo cambio pasa por un **sistema de comandos** con Deshacer/Rehacer ilimitado (Ctrl+Z / Ctrl+Shift+Z, Ctrl+Y). Arrastres continuos = un solo comando.
+
+## Pausas (congelados)
+
+Una **pausa** detiene un clip en un instante mientras el resto de pistas sigue avanzando: la imagen queda quieta en ese fotograma, el audio del clip calla y, al terminar, el clip continúa desde donde estaba.
+
+- Modelo: `clip.holds[] = { id, at, duration }`. `at` está en **tiempo del medio fuente** (como los fotogramas clave), así recortar o dividir el clip no mueve la pausa respecto al contenido. Duración del clip = `(out − in) / speed + Σ duration`.
+- Una pausa **alarga el clip** y **empuja a los clips siguientes de su pista** (las demás pistas no se tocan). Quitarla o acortarla los acerca otra vez.
+- Todo el mapeo de tiempo vive en `src/shared/clip-time.ts` (`sourceTimeAt`, `holdSpans`, `playSegments`, `cutHead`, `cutTail`): vista previa, exportación (frames y mezcla de audio por tramos) e interfaz usan las mismas funciones.
+- Al dividir un clip en mitad de una pausa, esta se reparte entre ambos fragmentos; al recortar un borde dentro de una pausa, queda solo lo que falta de ella.
+- No se admite una pausa dentro de una transición ni sobre otra pausa. Solo clips de video o audio (en imágenes, texto y formas no tiene sentido).
+- Interfaz: en la línea de tiempo se dibuja como una banda rayada con el símbolo de pausa. **Inspector › Pausas** resume las del clip y abre una **ventana flotante** (movible dentro de la ventana principal) con la lista de pausas del clip seleccionado —desde cuándo y cuánto duran, ir a la pausa, quitarla— y el botón **Agregar una pausa en la posición del cabezal** (activo si el cabezal está sobre el clip). Una pausa nueva dura 1 s.
 
 ## Texto y formas
 
